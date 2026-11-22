@@ -322,6 +322,16 @@ Feito no código, fora do ar: no estúdio (`/estudio/modelos` › "Apresentador 
 - **Rotina de retenção** e **exclusão no fornecedor**: ver itens 5 e 7 e a nota do próximo passo.
 - **Guarda por id** nas rotas que aceitam um arquivo escolhido pelo editor como fundo ou cenário (elas enviam imagem ao HeyGen): recusar assets de captura. As listas já não os mostram.
 
+## 15. Opinião sobre os vídeos ("joinha"), acrescentada em 22/11/2026
+
+Feito no código, fora do ar: o aluno marca "Gostei" ou "Não gostei" em cada vídeo; a equipe vê só números agrupados no painel do curso. Linha 23 do `registro-de-operacoes.md`; migração `0029_joinha_nos_videos` (tabela `video_reactions`). É o primeiro relatório de números agrupados do sistema (seção 11, item 8): a regra do grupo mínimo de 10 pessoas foi aplicada (cena com menos opiniões aparece como "poucas opiniões ainda" e fica fora dos totais).
+
+**Para o advogado decidir** (todos `A CONFIRMAR`)
+
+1. **Base legal.** Proposta: legítimo interesse (art. 7, IX), como a linha 11, porque a marcação é opcional e serve para melhorar o curso. Confirmar, ou se precisa de aviso específico na política de privacidade (hoje ela não cita a opinião sobre vídeos).
+2. **Grupo mínimo.** Confirmar o 10 também para este caso. A linha fica ligada à conta (para a pessoa trocar ou desfazer a própria opinião); a equipe não tem tela que mostre quem reagiu, mas o banco tem.
+3. **Retenção.** Proposta: enquanto a matrícula existir. Avaliar se a opinião deve ser anonimizada antes (por exemplo, ao concluir o curso), já que só o número agrupado interessa à equipe.
+
 ## Fontes
 
 - LGPD, Lei 13.709/2018: planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm (arts. 6, 7, 9, 10, 11, 14, 18, 19, 37, 38, 41, 46, 48 conferidos em 01/11/2026).

@@ -67,6 +67,8 @@ export interface UserDataExport {
   historicoDeEntregas: Array<Record<string, unknown>>;
   /** arquivos enviados nas entregas (só os dados do arquivo; o conteúdo é pedido à parte) */
   arquivosDeEntrega: Array<Record<string, unknown>>;
+  /** "joinha" nos vídeos: gostei / não gostei por cena */
+  opinioesSobreVideos: Array<Record<string, unknown>>;
   checagensDeTrilha: Array<Record<string, unknown>>;
   selos: Array<Record<string, unknown>>;
   certificados: Array<Record<string, unknown>>;
@@ -113,6 +115,11 @@ export async function collectUserData(db: DbOrTx, email: string, now: Date = new
     .select({ id: s.assets.id, nome: s.assets.originalName, tipo: s.assets.mimeType, tamanhoEmBytes: s.assets.sizeBytes, enviadoEm: s.assets.createdAt, entrega: s.assets.metadata })
     .from(s.assets)
     .where(taskUploadsOf(uid));
+  const reactions = await db
+    .select({ cursoId: s.videoReactions.courseId, matriculaId: s.videoReactions.enrollmentId, aulaId: s.videoReactions.lessonId, cenaId: s.videoReactions.nodeId, opiniao: s.videoReactions.value, versaoId: s.videoReactions.courseVersionId, criadaEm: s.videoReactions.createdAt, atualizadaEm: s.videoReactions.updatedAt })
+    .from(s.videoReactions)
+    .where(eq(s.videoReactions.userId, uid))
+    .orderBy(asc(s.videoReactions.createdAt));
   const checks = await db.select().from(s.trailCheckAttempts).where(eq(s.trailCheckAttempts.userId, uid)).orderBy(asc(s.trailCheckAttempts.createdAt));
   const badges = await db.select().from(s.trailBadges).where(eq(s.trailBadges.userId, uid)).orderBy(asc(s.trailBadges.issuedAt));
   const certs = await db.select().from(s.courseCertificates).where(eq(s.courseCertificates.userId, uid)).orderBy(asc(s.courseCertificates.issuedAt));
@@ -140,6 +147,7 @@ export async function collectUserData(db: DbOrTx, email: string, now: Date = new
     entregas: tasks,
     historicoDeEntregas: taskEvents,
     arquivosDeEntrega: taskFiles.map((f) => ({ ...f, entrega: f.entrega?.taskUpload ?? null })),
+    opinioesSobreVideos: reactions.map((r) => ({ ...r, opiniao: r.opiniao === 'up' ? 'gostei' : 'não gostei' })),
     checagensDeTrilha: checks,
     selos: badges,
     certificados: certs,
@@ -173,6 +181,7 @@ export function summarizeUserData(d: UserDataExport): string {
     `- ${plural(d.tentativasDeAula.length, 'tentativa de aula registrada', 'tentativas de aula registradas')}.`,
     `- ${plural(d.missoes.length, 'missão registrada', 'missões registradas')}, ${notes} com nota escrita por você.`,
     `- ${plural(d.entregas.length, 'entrega de tarefa enviada', 'entregas de tarefa enviadas')}, com ${plural(d.arquivosDeEntrega.length, 'arquivo', 'arquivos')}.`,
+    `- ${plural(d.opinioesSobreVideos.length, 'opinião sobre vídeo (gostei ou não gostei)', 'opiniões sobre vídeos (gostei ou não gostei)')}.`,
     `- ${plural(d.checagensDeTrilha.length, 'checagem final de trilha feita', 'checagens finais de trilha feitas')}.`,
     `- ${plural(d.selos.length, 'selo', 'selos')}${d.selos.length ? ': ' + d.selos.map((b) => `${String(b.trailName)} (${b.revokedAt ? 'cancelado' : 'válido'}, código ${String(b.code)})`).join('; ') : ''}.`,
     `- ${plural(d.certificados.length, 'certificado de curso', 'certificados de curso')}${d.certificados.length ? ': ' + d.certificados.map((c) => `${String(c.courseTitle)} (${c.revokedAt ? 'cancelado' : 'válido'}, código ${String(c.code)})`).join('; ') : ''}.`,

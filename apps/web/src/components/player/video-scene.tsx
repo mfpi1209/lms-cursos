@@ -7,6 +7,7 @@ import { richTextToPlain, type AnyNode, type ChoiceNode, type ConsequenceNode, t
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { RichText } from '@/components/rich-text';
+import { VideoReactionButtons } from './video-reactions';
 
 /* ------------------------------------------------------------------------ */
 /* Compartilhados com o player                                               */
@@ -553,6 +554,9 @@ export function VideoScene({ node, media, pending, fieldError, autoPlay, chosenL
           </div>
         )}
       </div>
+
+      {/* "Joinha": gostei / não gostei, logo abaixo do vídeo (só com matrícula; na prévia do estúdio não aparece) */}
+      <VideoReactionButtons nodeId={node.id} />
 
       {/* Celular: painel de resposta (decisão) ou barra de ações (demais cenas) ABAIXO do vídeo. */}
       {panelBelow && (
