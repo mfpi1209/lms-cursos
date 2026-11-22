@@ -8,6 +8,8 @@ import { getBrand } from '@/config/brand';
 import { getViewer, HttpError } from '@/server/viewer';
 import { requireMindMapReader } from '@/server/mind-map';
 import { PrintButton } from '@/app/selo/[code]/certificado/print-button';
+import { MindMapRadialSvg } from '@/components/mind-map/mind-map-radial-svg';
+import { radialInputOf, radialLayout } from '@/components/mind-map/radial-geometry';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,8 +18,9 @@ export async function generateMetadata() {
 }
 
 /**
- * Mapa mental do curso para imprimir ou salvar em PDF (A4 em pé), no padrão da folha do certificado: o botão
- * abre a caixa de impressão do navegador. Mesma permissão da imagem: o aluno da matrícula (não cancelada) e a
+ * Mapa mental do curso para imprimir ou salvar em PDF (A4 deitada), no padrão da folha do certificado: o botão
+ * abre a caixa de impressão do navegador. Primeira folha: o mapa radial aberto (todas as ideias-chave à vista,
+ * cores de folha branca); depois, a lista de tópicos. Mesma permissão da imagem: o aluno da matrícula (não cancelada) e a
  * equipe do workspace; os demais não veem a página (404).
  */
 export default async function MindMapPrintPage({ params }: { params: Promise<{ enrollmentId: string }> }) {
@@ -34,6 +37,7 @@ export default async function MindMapPrintPage({ params }: { params: Promise<{ e
   const { course, document } = enr;
   const brand = getBrand(course.workspaceId);
   const map = mindMapOf(document);
+  const radial = radialLayout(radialInputOf(map), 'open');
   const lessonCount = map.children.reduce((a, m) => a + m.children.length, 0);
   const own = enr.enrollment.userId === viewer.user.id;
 
@@ -67,7 +71,14 @@ export default async function MindMapPrintPage({ params }: { params: Promise<{ e
             {map.children.length} {map.children.length === 1 ? 'módulo' : 'módulos'} · {lessonCount} {lessonCount === 1 ? 'aula' : 'aulas'} · {brand.name}
           </p>
 
-          <ol className="mt-8 space-y-6">
+          {radial.lessons.length > 0 && (
+            <figure className="mm-radial mt-8 overflow-hidden rounded-[14px] border border-line bg-white">
+              <MindMapRadialSvg layout={radial} palette="paper" idPrefix="mm-print" title={`Mapa mental do curso ${map.label}`} style={{ width: '100%', height: 'auto' }} />
+            </figure>
+          )}
+
+          <h2 className="mm-topics mt-10 text-xl! font-semibold! text-fg">Lista de tópicos</h2>
+          <ol className="mt-4 space-y-6">
             {map.children.map((mod, mi) => (
               <li key={mod.id} className="mm-module break-inside-avoid rounded-[14px] border border-line p-5">
                 <h2 className="text-[13px]! font-semibold! uppercase tracking-wide text-fg-muted">Módulo {mi + 1}</h2>
@@ -98,13 +109,16 @@ export default async function MindMapPrintPage({ params }: { params: Promise<{ e
 }
 
 const MIND_MAP_PRINT_CSS = `
-@page { size: A4 portrait; margin: 14mm; }
+@page { size: A4 landscape; margin: 10mm; }
 @media print {
   html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; }
   .mm-noprint { display: none !important; }
   .mm-page { background: #fff !important; min-height: 0 !important; color: #1D1E4C !important; color-scheme: light; }
   .mm-main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
   .mm-sheet { border: 0 !important; padding: 0 !important; border-radius: 0 !important; background: #fff !important; }
-  .mm-module { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .mm-module, .mm-radial { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .mm-radial { border: 0 !important; border-radius: 0 !important; margin-top: 4mm !important; break-after: page; break-inside: avoid; }
+  .mm-radial svg { max-height: 172mm; }
+  .mm-topics { margin-top: 0 !important; }
 }
 `;

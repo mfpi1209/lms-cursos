@@ -288,6 +288,7 @@ export default async function CourseOverviewPage({ params }: { params: Promise<{
         enrollmentId={enrollmentId}
         map={mindMapOf(document)}
         lessonHrefs={Object.fromEntries(lessons.map((l, i) => [l.id, statuses[i]!.kind === 'completed' ? `/aprender/${enrollmentId}/aulas/${l.id}/rever` : `/aprender/${enrollmentId}/aulas/${l.id}`]))}
+        progress={Object.fromEntries(lessons.map((l, i) => [l.id, statuses[i]!.kind === 'completed' || (isCompleted && !newLesson(i)) ? 'done' : i === nextIdx ? 'current' : 'todo'] as const))}
       />
 
       {report && (

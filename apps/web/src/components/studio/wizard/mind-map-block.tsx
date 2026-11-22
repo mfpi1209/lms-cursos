@@ -7,6 +7,7 @@ import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { useDraft } from '@/components/studio/draft-provider';
 import { MindMapTree } from '@/components/mind-map/mind-map-tree';
+import { MindMapRadial } from '@/components/mind-map/mind-map-radial';
 import { lessonStats } from './wizard-state';
 import {
   ApplyConflict,
@@ -190,7 +191,13 @@ export function MindMapBlock() {
               {skipped > 0 && ` ${skipped} ${skipped === 1 ? 'aula ficou' : 'aulas ficaram'} sem ideias (a IA não achou ideias que estivessem no texto); no mapa, elas aparecem só com o título.`}
               {' '}Nada muda no curso até você aplicar.
             </p>
-            <MindMapTree map={preview} idPrefix="mapa-previa" showOutline={false} />
+            <MindMapRadial map={preview} size="compact" idPrefix="mapa-previa" />
+            <details className="rounded-xl border border-line bg-surface px-4 py-1">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-fg">Ver a prévia como lista</summary>
+              <div className="pb-4">
+                <MindMapTree map={preview} idPrefix="mapa-previa-lista" showOutline={false} />
+              </div>
+            </details>
             {conflict ? (
               <div role="alert" className="space-y-2 rounded-xl bg-paid-soft p-3 text-sm text-paid" data-testid="mind-map-conflict">
                 <p>{conflict}</p>
@@ -234,12 +241,16 @@ export function MindMapBlock() {
         )}
 
         {!proposal && current.children.length > 0 && (
-          <details className="rounded-xl border border-line bg-surface px-4 py-1">
-            <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-fg">Ver o mapa como está agora</summary>
-            <div className="pb-4">
-              <MindMapTree map={current} idPrefix="mapa-atual" showOutline={false} />
-            </div>
-          </details>
+          <div className="space-y-3" data-testid="mind-map-current">
+            <p className="text-sm font-medium text-fg">O mapa como o aluno vê agora</p>
+            <MindMapRadial map={current} size="compact" idPrefix="mapa-atual" />
+            <details className="rounded-xl border border-line bg-surface px-4 py-1">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-fg">Ver como lista</summary>
+              <div className="pb-4">
+                <MindMapTree map={current} idPrefix="mapa-atual-lista" showOutline={false} />
+              </div>
+            </details>
+          </div>
         )}
       </div>
     </section>
