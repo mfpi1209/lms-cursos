@@ -17,6 +17,7 @@ const repo = vi.hoisted(() => ({
   deleteCapture: vi.fn(),
   getCapture: vi.fn(),
   clearGeneration: vi.fn(),
+  generationPortraitFiles: vi.fn(),
   newCaptureId: () => 'pcap_teste0000000001',
 }));
 vi.mock('@lms/db', async () => {
@@ -96,6 +97,7 @@ beforeEach(() => {
   for (const f of Object.values(repo)) if ('mockReset' in f) f.mockReset();
   repo.createCapture.mockImplementation(async (_db, input) => (order.push('db:create'), { id: input.id, ...input }));
   repo.deleteCapture.mockImplementation(async () => (order.push('db:delete'), { deletedAssets: 6 }));
+  repo.generationPortraitFiles.mockResolvedValue([]);
   repo.getCapture.mockResolvedValue({ id: 'pcap_x', generation: null });
 });
 
@@ -372,6 +374,15 @@ describe('formulário e exclusão', () => {
     expect(await removeCapture({ ...deps, providers: providers() }, actor, 'pcap_x')).toEqual({ deletedFiles: 1, providers: { heygen: true, elevenlabs: true } });
     expect(order).toEqual(['elevenlabs:voz_1', 'heygen:grp_1', 'db:clear', 'del:a.jpg', 'db:delete']);
     expect(repo.clearGeneration).toHaveBeenCalledWith(deps.db, { workspaceId: 'wsp_1', captureId: 'pcap_x', actorId: 'usr_autor', providers: { heygen: true, elevenlabs: true } });
+  });
+
+  it('retratos do avatar guardados na plataforma saem junto: fornecedor, retratos no storage, biblioteca, arquivos, registros', async () => {
+    repo.getCapture.mockResolvedValue({ id: 'pcap_x', generation: { ...generated, portraitAssetIds: ['ast_ret'] } });
+    repo.generationPortraitFiles.mockResolvedValue([{ storageProvider: 'memoria', storageKey: 'retrato-cam.webp' }]);
+    repo.clearGeneration.mockImplementation(async () => { order.push('db:clear'); return { deletedTemplates: 2 }; });
+    repo.captureFiles.mockResolvedValue([{ storageProvider: 'memoria', storageKey: 'a.jpg' }]);
+    await removeCapture({ ...deps, providers: providers() }, actor, 'pcap_x');
+    expect(order).toEqual(['elevenlabs:voz_1', 'heygen:grp_1', 'del:retrato-cam.webp', 'db:clear', 'del:a.jpg', 'db:delete']);
   });
 
   it('avatar real e servidor em demonstração (ou sem chaves): nada é apagado, nem lá nem aqui', async () => {

@@ -15,6 +15,11 @@ export const dynamic = 'force-dynamic';
 
 const statusLabel = { draft: 'Rascunho', published: 'Publicado', archived: 'Arquivado' } as const;
 
+/** Retrato do curso: o do apresentador; sem ele, a prévia da primeira câmera que tiver. */
+function thumbOf(p: { avatarPreviewUrl?: string; cameras?: Array<{ previewUrl?: string }> } | undefined): string | undefined {
+  return p?.avatarPreviewUrl || p?.cameras?.find((c) => c.previewUrl)?.previewUrl;
+}
+
 export default async function LibraryPage() {
   const viewer = await requireStaff();
   const db = getDb();
@@ -78,7 +83,7 @@ export default async function LibraryPage() {
                 : { href, label: 'Abrir painel', variant: 'secondary' as const };
             return (
               <li key={c.id} className="panel flex flex-col gap-5 p-5 transition-colors hover:border-line-strong sm:flex-row sm:items-center sm:p-6" data-testid={`course-${c.id}`}>
-                <PresenterThumb src={draftDoc?.presentation.avatarPreviewUrl} name={c.title} size={48} />
+                <PresenterThumb src={thumbOf(draftDoc?.presentation)} name={c.title} size={48} />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2.5">
                     <Link href={href} className="inline-flex min-h-11 items-center break-words font-display text-xl font-semibold leading-tight tracking-[-0.01em] text-fg hover:text-accent hover:underline">{c.title}</Link>

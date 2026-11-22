@@ -18,14 +18,11 @@ import { createHash } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { getDb, schema as s, media, authoring } from '@lms/db';
 import { CourseDocumentSchema, externalHostOf } from '@lms/course-schema';
-import { getStorage, sniffMime, ALLOWED_MEDIA, MAX_UPLOAD_BYTES } from '@lms/media';
+import { getStorage, downloadPortrait, ALLOWED_MEDIA } from '@lms/media';
 
 const APPLY = process.argv.includes('--apply');
-/** hosts de onde se aceita baixar (imagem de apresentador do provedor). Qualquer outro é só relatado. */
-const ALLOWED_HOSTS = (h: string) => h === 'heygen.ai' || h.endsWith('.heygen.ai');
 
 const chave = (url: string) => new URL(url).pathname; // a mesma imagem pode ter várias assinaturas; o caminho é a identidade
-const expira = (url: string) => Number(new URL(url).searchParams.get('Expires') ?? 0);
 
 type Ref = { where: string; url: string };
 /** Strings externas nos campos de retrato (não mexe em mais nada). */
@@ -53,34 +50,8 @@ function mapLibrary(data: Record<string, unknown>, f: (url: string) => string, r
   kits.forEach((k, i) => (k.cameras ?? []).forEach((c, j) => one(c, 'previewUrl', `cameraKits[${i}].cameras[${j}].previewUrl`)));
 }
 
-async function baixar(urls: string[]): Promise<{ bytes: Uint8Array; mime: string } | { erro: string }> {
-  let ultimo = 'sem link';
-  for (const url of [...urls].sort((a, b) => expira(b) - expira(a))) {
-    const host = new URL(url).hostname;
-    if (url.startsWith('https://') === false || !ALLOWED_HOSTS(host)) return { erro: `host não permitido: ${host}` };
-    try {
-      const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30_000) });
-      if (!res.ok) {
-        ultimo = `HTTP ${res.status}${expira(url) && expira(url) * 1000 < Date.now() ? ' (link vencido)' : ''}`;
-        continue;
-      }
-      const bytes = new Uint8Array(await res.arrayBuffer());
-      if (bytes.byteLength > MAX_UPLOAD_BYTES.image) {
-        ultimo = 'imagem acima de 10 MB';
-        continue;
-      }
-      const mime = sniffMime(bytes.subarray(0, 32));
-      if (!mime || ALLOWED_MEDIA[mime]?.kind !== 'image') {
-        ultimo = 'o arquivo não é PNG, JPEG nem WebP';
-        continue;
-      }
-      return { bytes, mime };
-    } catch (e) {
-      ultimo = e instanceof Error ? e.message : String(e);
-    }
-  }
-  return { erro: ultimo };
-}
+/** download conferido (só HeyGen, até 10 MB, tipo pelos bytes, tempo limite): o mesmo do servidor da web */
+const baixar = (urls: string[]) => downloadPortrait(urls);
 
 async function main() {
   const db = getDb();

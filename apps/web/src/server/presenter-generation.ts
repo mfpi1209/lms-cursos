@@ -12,12 +12,14 @@ import {
   type PhotoAvatarGenerator,
   type RealPresenterState,
   type ReferenceImage,
+  type StorageAdapter,
   type VoiceCloner,
   type VoiceSample,
 } from '@lms/media';
 import { PROVIDER_SHARING_TERM_VERSIONS } from '@/lib/legal/presenter-consent';
 import type { MediaConverter } from './media-probe';
 import { baseKitFor, studioOf, usdPerCredit } from './new-instructor';
+import { localizeCameraPortraits, type SavePortrait } from './presenter-portraits';
 
 /**
  * Apresentador REAL, passo "gerar": avatar pela foto (HeyGen) + 3 câmeras num estúdio com zonas + voz clonada da
@@ -30,6 +32,9 @@ import { baseKitFor, studioOf, usdPerCredit } from './new-instructor';
  *     envio a fornecedor (`PROVIDER_SHARING_TERM_VERSIONS`);
  *  2. gasto: nada é pedido sem `startGeneration` (a aprovação), que confere o teto de 24 h no modo real;
  *  3. exclusão: `deleteAtProviders` apaga o personagem e a voz lá fora antes de qualquer coisa ser apagada aqui.
+ *
+ * O retrato do avatar (a imagem gerada da pessoa) é trazido para a plataforma ao terminar, numa pasta da própria captura
+ * e registrado em `generation.portraitAssetIds`: sai junto quando a geração ou a captura é apagada.
  */
 
 type Generation = schema.PresenterCaptureGeneration;
@@ -58,6 +63,8 @@ export interface GenerationDeps extends GenerationProviders {
   wouldSpend: (phase: string) => void;
   /** teto de 24 h do workspace para um acréscimo em USD (modo real) */
   budgetCheck: (addUsd: number) => Promise<mediaRepo.BudgetCheck>;
+  /** guarda o retrato na plataforma (`presenter-portraits.ts`); nunca lança */
+  savePortrait: SavePortrait;
 }
 
 function fail(code: 'VALIDATION' | 'CONFLICT' | 'NOT_FOUND', message: string): never {
@@ -289,7 +296,16 @@ export async function advanceGeneration(deps: GenerationDeps, actor: { workspace
   else delete next.error;
 
   if (r.done) {
-    const cams = r.state.cameras;
+    let cams = r.state.cameras;
+    // retratos na plataforma, numa pasta da captura (o link do HeyGen vence em dias); em demonstração nada é baixado.
+    // Falha aqui não derruba a geração: a câmera fica sem retrato, com nota, e o link externo não é gravado.
+    if (!deps.simulated) {
+      const local = await localizeCameraPortraits(deps.savePortrait, cams, { workspaceId: actor.workspaceId, userId: actor.userId, privateFolder: `${actor.workspaceId}/presenter-captures/${capture.id}` });
+      cams = local.cameras;
+      next.heygen = { ...next.heygen, cameras: cams };
+      if (local.createdAssetIds.length) next.portraitAssetIds = [...new Set([...(g.portraitAssetIds ?? []), ...local.createdAssetIds])];
+      if (local.notes.length) next.notes = merge(next.notes, local.notes);
+    }
     const main = cams.find((x) => x.zone === 'center') ?? cams[0]!;
     const label = studioLabelOf(g.studioKey);
     const data: PresenterTemplateData = {
@@ -367,15 +383,20 @@ export async function deleteAtProviders(g: Generation, providers: GenerationProv
 }
 
 /**
- * "Apagar avatar e voz": apaga no fornecedor, tira o instrutor e o kit da biblioteca e devolve a captura a
+ * "Apagar avatar e voz": apaga no fornecedor, apaga os retratos guardados na plataforma, tira o instrutor e o kit da
+ * biblioteca e devolve a captura a
  * "aguardando geração" (as fotos, a amostra e a autorização ficam). Cursos que já aplicaram o kit guardam uma cópia
  * das câmeras: os vídeos prontos continuam, mas não dá mais para gerar vídeo novo com elas.
  */
-export async function removeGeneration(deps: { db: Database; providers: GenerationProviders | null }, actor: { workspaceId: string; userId: string }, captureId: string): Promise<{ heygen: boolean; elevenlabs: boolean; deletedTemplates: number }> {
+export async function removeGeneration(deps: { db: Database; providers: GenerationProviders | null; storage: StorageAdapter }, actor: { workspaceId: string; userId: string }, captureId: string): Promise<{ heygen: boolean; elevenlabs: boolean; deletedTemplates: number }> {
   const capture = await presenterCaptures.getCapture(deps.db, actor.workspaceId, captureId);
   if (!capture) fail('NOT_FOUND', 'Apresentador não encontrado');
   if (!capture.generation) return { heygen: false, elevenlabs: false, deletedTemplates: 0 };
+  // ordem: fornecedor, depois os objetos no storage (retratos do avatar), depois as linhas
   const done = await deleteAtProviders(capture.generation, deps.providers);
+  const portraits = await presenterCaptures.generationPortraitFiles(deps.db, actor.workspaceId, captureId);
+  if (portraits.some((f) => f.storageProvider !== deps.storage.provider)) fail('CONFLICT', 'Os retratos deste apresentador estão em outro storage, indisponível neste ambiente. O avatar e a voz já foram apagados no fornecedor; tente de novo no servidor de produção.');
+  for (const f of portraits) await deps.storage.deleteObject(f.storageKey);
   const { deletedTemplates } = await presenterCaptures.clearGeneration(deps.db, { workspaceId: actor.workspaceId, captureId, actorId: actor.userId, providers: done });
   return { ...done, deletedTemplates };
 }

@@ -13,6 +13,7 @@ import {
   type InstructorState,
   type ReferenceImage,
 } from '@lms/media';
+import { localizeCameraPortraits, type SavePortrait } from './presenter-portraits';
 
 /**
  * Tela "Novo instrutor" (/estudio/modelos): personagem fictício só por texto + 3 câmeras num
@@ -197,13 +198,14 @@ export async function startInstructor(db: DbOrTx, workspaceId: string, userId: s
 
 /**
  * Um passo da geração (consulta o que está gerando; pede o que falta). Ao terminar: câmeras
- * prontas no instrutor, voz na conta (grátis) e o kit novo na biblioteca.
+ * prontas no instrutor, voz na conta (grátis) e o kit novo na biblioteca. Os retratos das câmeras são trazidos para a
+ * plataforma (`savePortrait`); falha aí não derruba a geração (a câmera fica sem retrato, com nota).
  * `wouldSpend` é chamado antes de qualquer passo que peça geração nova (freio de taxa).
  */
 export async function advanceInstructorTemplate(
   db: DbOrTx,
   input: { workspaceId: string; userId: string; presenterKey: string; retryFailed?: boolean },
-  deps: { generator: CharacterLookGenerator; simulated: boolean; referenceImageFor: (assetId: string) => Promise<ReferenceImage>; wouldSpend: (phase: string) => void; elevenLabsKey?: string | null },
+  deps: { generator: CharacterLookGenerator; simulated: boolean; referenceImageFor: (assetId: string) => Promise<ReferenceImage>; wouldSpend: (phase: string) => void; elevenLabsKey?: string | null; savePortrait: SavePortrait },
 ): Promise<InstructorStatus> {
   const row = await library.getTemplate(db, input.workspaceId, input.presenterKey);
   if (!row || row.kind !== 'presenter') fail('NOT_FOUND', 'Instrutor não encontrado na biblioteca');
@@ -248,10 +250,18 @@ export async function advanceInstructorTemplate(
   if (!r.state.base) delete next.creation!.base;
 
   if (r.done) {
-    const cams = r.state.cameras;
+    let cams = r.state.cameras as Camera[];
+    // retratos na plataforma (o link do HeyGen vence em dias); em demonstração não há link nem download
+    if (!deps.simulated) {
+      const local = await localizeCameraPortraits(deps.savePortrait, cams, { workspaceId: input.workspaceId, userId: input.userId });
+      cams = local.cameras;
+      next.cameraKits = [...d.cameraKits.filter((k) => k.studioKey !== c.studioKey), { studioKey: c.studioKey, cameras: cams }];
+      if (local.notes.length) next.creation!.notes = [...next.creation!.notes, ...local.notes].map((n) => n.slice(0, 300)).slice(-10);
+    }
     const main = cams.find((x) => x.zone === 'center') ?? cams[0]!;
     next.baseLookId = r.state.base!.lookId;
     if (main.previewUrl) next.previewUrl = main.previewUrl;
+    else delete next.previewUrl;
     // voz da biblioteca pública na conta (grátis); falha aqui não perde nada pago
     const voice = d.voiceKey ? await voiceOf(db, input.workspaceId, d.voiceKey).catch(() => null) : null;
     if (!deps.simulated && voice?.data.provider === 'elevenlabs' && voice.data.libraryOwnerId && deps.elevenLabsKey) {

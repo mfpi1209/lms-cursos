@@ -237,7 +237,7 @@ export async function saveCapture(deps: CaptureDeps, actor: { workspaceId: strin
 
 /**
  * Exclusão a pedido. Ordem: (1) se há avatar ou voz num fornecedor, apaga LÁ primeiro e tira o instrutor e o kit da
- * biblioteca; (2) os OBJETOS no storage; (3) as linhas (captura, autorização e assets). Se um passo falhar, o registro
+ * biblioteca (e os retratos do avatar guardados aqui); (2) os OBJETOS no storage (fotos, voz e retratos que sobrarem); (3) as linhas (captura, autorização e assets). Se um passo falhar, o registro
  * continua na tela para tentar de novo; o contrário deixaria rosto e voz guardados, aqui ou no fornecedor, sem nenhum
  * registro apontando para eles.
  */
@@ -246,7 +246,7 @@ export async function removeCapture(deps: Pick<CaptureDeps, 'db' | 'storage'> & 
   if (!capture) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
   let providers = { heygen: false, elevenlabs: false };
   if (schema.captureHasProviderArtifacts(capture.generation)) {
-    const r = await removeGeneration({ db: deps.db, providers: deps.providers ?? null }, actor, captureId);
+    const r = await removeGeneration({ db: deps.db, providers: deps.providers ?? null, storage: deps.storage }, actor, captureId);
     providers = { heygen: r.heygen, elevenlabs: r.elevenlabs };
   }
   const files = await presenterCaptures.captureFiles(deps.db, actor.workspaceId, captureId);

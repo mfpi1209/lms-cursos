@@ -97,6 +97,11 @@ export interface PresenterCaptureGeneration {
   elevenlabs?: { voiceId: string; voiceName: string; requiresVerification?: boolean };
   /** o instrutor e o kit já estão na biblioteca */
   published?: boolean;
+  /**
+   * Retratos do avatar guardados na plataforma ao terminar (assets de imagem comuns, sem `metadata.presenterCapture`:
+   * aparecem nos vídeos e nas telas da equipe). Saem junto com a geração ou a captura (`clearGeneration`, `deleteCapture`).
+   */
+  portraitAssetIds?: string[];
   error?: string;
   notes: string[];
 }

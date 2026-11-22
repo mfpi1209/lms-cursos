@@ -241,7 +241,23 @@ async function assetIdsOf(db: DbOrTx, workspaceId: string, captureId: string) {
     .where(and(eq(s.presenterCaptures.workspaceId, workspaceId), eq(s.presenterCaptures.id, captureId)))
     .limit(1);
   if (!row) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
-  return { ids: [...row.photos.map((p) => p.assetId), ...takesOf(row).map((v) => v.assetId)], generation: row.generation };
+  return { ids: [...row.photos.map((p) => p.assetId), ...takesOf(row).map((v) => v.assetId), ...portraitIdsOf(row.generation)], generation: row.generation };
+}
+
+/** Retratos do avatar guardados na plataforma pela geração (ver `PresenterCaptureGeneration.portraitAssetIds`). */
+function portraitIdsOf(g: PresenterCaptureGeneration | null | undefined): string[] {
+  return (g?.portraitAssetIds ?? []).filter((id) => typeof id === 'string' && id.length > 0);
+}
+
+/**
+ * Arquivos dos retratos da geração no storage, para quem chama apagar os OBJETOS antes de `clearGeneration` (que apaga
+ * as linhas). Não recusa nada: os retratos saem junto com a geração.
+ */
+export async function generationPortraitFiles(db: DbOrTx, workspaceId: string, captureId: string): Promise<Array<{ storageProvider: string; storageKey: string }>> {
+  const { generation } = await assetIdsOf(db, workspaceId, captureId);
+  const ids = portraitIdsOf(generation);
+  if (!ids.length) return [];
+  return db.select({ storageProvider: s.assets.storageProvider, storageKey: s.assets.storageKey }).from(s.assets).where(and(eq(s.assets.workspaceId, workspaceId), inArray(s.assets.id, ids)));
 }
 
 /**
@@ -337,6 +353,9 @@ export async function clearGeneration(db: Database, input: { workspaceId: string
       .limit(1);
     if (!row) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
     const deletedTemplates = await deleteCaptureTemplates(tx, input.workspaceId, row.id, row.generation);
+    // retratos do avatar guardados na plataforma (os objetos no storage já foram apagados por quem chama)
+    const portraits = portraitIdsOf(row.generation);
+    if (portraits.length) await tx.delete(s.assets).where(and(eq(s.assets.workspaceId, input.workspaceId), inArray(s.assets.id, portraits)));
     await tx.update(s.presenterCaptures).set({ status: 'awaiting_generation', generation: null, updatedAt: new Date() }).where(eq(s.presenterCaptures.id, row.id));
     await tx.insert(s.auditLogs).values({
       id: newId('aud'),
@@ -345,14 +364,14 @@ export async function clearGeneration(db: Database, input: { workspaceId: string
       action: 'presenter_capture.generation_delete',
       entityType: 'presenter_capture',
       entityId: row.id,
-      data: { simulado: row.generation?.simulated ?? false, heygen: input.providers.heygen, elevenlabs: input.providers.elevenlabs, modelos: deletedTemplates },
+      data: { simulado: row.generation?.simulated ?? false, heygen: input.providers.heygen, elevenlabs: input.providers.elevenlabs, modelos: deletedTemplates, retratos: portraits.length },
     });
     return { deletedTemplates };
   });
 }
 
 /**
- * Arquivos da captura no storage (fotos e voz), para quem chama apagar os OBJETOS antes de `deleteCapture`.
+ * Arquivos da captura no storage (fotos, voz e os retratos do avatar guardados pela geração), para quem chama apagar os OBJETOS antes de `deleteCapture`.
  * Já recusa aqui o que `deleteCapture` recusaria, para nenhum arquivo ser apagado de uma captura que vai ficar.
  */
 export async function captureFiles(db: DbOrTx, workspaceId: string, captureId: string): Promise<Array<{ storageProvider: string; storageKey: string }>> {
@@ -376,7 +395,8 @@ export async function deleteCapture(db: Database, input: { workspaceId: string; 
       .limit(1);
     if (!row) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
     assertDeletable(row.generation);
-    const ids = [...row.photos.map((p) => p.assetId), ...takesOf(row).map((v) => v.assetId)];
+    // fotos, gravações e os retratos do avatar que a geração guardou na plataforma
+    const ids = [...row.photos.map((p) => p.assetId), ...takesOf(row).map((v) => v.assetId), ...portraitIdsOf(row.generation)];
     // instrutor e kit criados desta captura (geração simulada, ou sobra de uma limpeza interrompida) saem junto
     const templates = await deleteCaptureTemplates(tx, input.workspaceId, row.id, row.generation);
     await tx.delete(s.presenterCaptures).where(eq(s.presenterCaptures.id, row.id));

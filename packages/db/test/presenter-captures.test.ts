@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { resetDatabase } from './setup';
 import { DomainError, newId, schema as s, type Database } from '../src';
 import { findAssetsBySha256, listAssets } from '../src/repositories/media';
-import { assertCaptureInput, captureFiles, clearGeneration, createCapture, deleteCapture, getCapture, getCaptureWithAssets, listCaptures, newCaptureId, saveGeneration, type CreateCaptureInput } from '../src/repositories/presenter-captures';
+import { assertCaptureInput, captureFiles, clearGeneration, createCapture, deleteCapture, generationPortraitFiles, getCapture, getCaptureWithAssets, listCaptures, newCaptureId, saveGeneration, type CreateCaptureInput } from '../src/repositories/presenter-captures';
 import { getTemplate, upsertTemplate } from '../src/repositories/library';
 import type { SeedResult } from '../src/seed/seed';
 
@@ -328,5 +328,76 @@ describe('três gravações de voz', () => {
     // a exclusão também acha a voz pela coluna antiga
     expect(await captureFiles(db, seeded.workspaceId, oldId)).toHaveLength(4);
     expect(await deleteCapture(db, { workspaceId: seeded.workspaceId, captureId: oldId, actorId: authorId })).toEqual({ deletedAssets: 4 });
+  });
+});
+
+describe('retratos do avatar guardados na plataforma', () => {
+  const gen = (portraitAssetIds: string[], over: Partial<s.PresenterCaptureGeneration> = {}): s.PresenterCaptureGeneration => ({
+    approvedBy: authorId,
+    approvedAt: '2026-11-22T15:00:00.000Z',
+    simulated: false,
+    studioKey: 'estudio-jovem-8',
+    role: 'Sua orientadora',
+    pronoun: 'she',
+    presenterKey: 'real-retrato-test',
+    kitKey: 'estudio8-real-retrato-test',
+    photoAssetId: 'ast_x',
+    heygen: { groupId: 'grp_r', cameras: [] },
+    notes: [],
+    published: true,
+    portraitAssetIds,
+    ...over,
+  });
+  /** um retrato como o servidor grava: asset de imagem comum (sem `presenterCapture`), na pasta da captura */
+  const portrait = async (captureId: string, name: string) => {
+    const id = newId('ast');
+    await db.insert(s.assets).values({ id, workspaceId: seeded.workspaceId, kind: 'image', source: 'generated', mimeType: 'image/webp', sizeBytes: 10, storageProvider: 'local', storageKey: `${seeded.workspaceId}/presenter-captures/${captureId}/retrato-${name}.webp`, sha256: SHA(name[0]!) });
+    return id;
+  };
+  const exists = async (ids: string[]) => (await db.select({ id: s.assets.id }).from(s.assets)).filter((a) => ids.includes(a.id)).length;
+
+  it('apagar a geração apaga as linhas dos retratos (e só elas); os arquivos são listados antes', async () => {
+    const captureId = newCaptureId();
+    await createCapture(db, input({ id: captureId, name: 'Retrato' }, 3));
+    const ids = [await portrait(captureId, 'cam_esq'), await portrait(captureId, 'cam_dir')];
+    const outro = await portrait('pcap_outra', 'zzz');
+    await saveGeneration(db, { workspaceId: seeded.workspaceId, captureId, status: 'ready', generation: gen(ids) });
+
+    const files = await generationPortraitFiles(db, seeded.workspaceId, captureId);
+    expect(files.map((f) => f.storageKey.split('/').pop()).sort()).toEqual(['retrato-cam_dir.webp', 'retrato-cam_esq.webp']);
+    await rejects(generationPortraitFiles(db, otherWorkspaceId, captureId), 'NOT_FOUND');
+
+    await clearGeneration(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId, providers: { heygen: true, elevenlabs: true } });
+    expect(await exists(ids)).toBe(0);
+    expect(await exists([outro])).toBe(1);
+    // fotos e voz da captura continuam
+    expect(await captureFiles(db, seeded.workspaceId, captureId)).toHaveLength(4);
+    const audit = (await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, captureId))).find((a) => a.action === 'presenter_capture.generation_delete');
+    expect(audit!.data).toMatchObject({ retratos: 2 });
+    await deleteCapture(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId });
+  });
+
+  it('apagar a captura (geração sem nada no fornecedor) lista e apaga os retratos junto com fotos e voz', async () => {
+    const captureId = newCaptureId();
+    await createCapture(db, input({ id: captureId, name: 'Retrato' }, 3));
+    const ids = [await portrait(captureId, 'cam_34')];
+    await saveGeneration(db, { workspaceId: seeded.workspaceId, captureId, status: 'ready', generation: gen(ids, { simulated: true, heygen: { groupId: 'sim_group_r', cameras: [] } }) });
+    const files = await captureFiles(db, seeded.workspaceId, captureId);
+    expect(files).toHaveLength(5);
+    expect(files.some((f) => f.storageKey.endsWith('/retrato-cam_34.webp'))).toBe(true);
+    expect(await deleteCapture(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId })).toEqual({ deletedAssets: 5 });
+    expect(await exists(ids)).toBe(0);
+  });
+
+  it('retrato de outro workspace citado na geração não é apagado', async () => {
+    const captureId = newCaptureId();
+    await createCapture(db, input({ id: captureId, name: 'Retrato' }, 3));
+    const alheio = newId('ast');
+    await db.insert(s.assets).values({ id: alheio, workspaceId: otherWorkspaceId, kind: 'image', mimeType: 'image/webp', sizeBytes: 10, storageProvider: 'local', storageKey: 'outro/retrato.webp', sha256: SHA('9') });
+    await saveGeneration(db, { workspaceId: seeded.workspaceId, captureId, status: 'ready', generation: gen([alheio]) });
+    expect(await generationPortraitFiles(db, seeded.workspaceId, captureId)).toEqual([]);
+    await clearGeneration(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId, providers: { heygen: true, elevenlabs: true } });
+    expect(await exists([alheio])).toBe(1);
+    await deleteCapture(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId });
   });
 });

@@ -12,14 +12,14 @@ import { PRESENTER_CONSENT_TERM } from '@/lib/legal/presenter-consent';
 
 type Generation = schema.PresenterCaptureGeneration;
 
-const caps = vi.hoisted(() => ({ getCaptureWithAssets: vi.fn(), getCapture: vi.fn(), saveGeneration: vi.fn(), clearGeneration: vi.fn() }));
+const caps = vi.hoisted(() => ({ getCaptureWithAssets: vi.fn(), getCapture: vi.fn(), saveGeneration: vi.fn(), clearGeneration: vi.fn(), generationPortraitFiles: vi.fn() }));
 const lib = vi.hoisted(() => ({ getTemplate: vi.fn(), listTemplates: vi.fn(), upsertTemplate: vi.fn() }));
 vi.mock('@lms/db', async () => {
   const actual = await vi.importActual<typeof import('@lms/db')>('@lms/db');
   return { ...actual, presenterCaptures: { ...actual.presenterCaptures, ...caps }, library: { ...actual.library, ...lib } };
 });
 
-const { advanceGeneration, assertConsentCoversProviders, deleteAtProviders, generationKeys, generationStatus, pickAvatarPhoto, quoteGeneration, startGeneration } = await import('./presenter-generation');
+const { advanceGeneration, assertConsentCoversProviders, deleteAtProviders, generationKeys, generationStatus, pickAvatarPhoto, quoteGeneration, removeGeneration, startGeneration } = await import('./presenter-generation');
 
 const actor = { workspaceId: 'wsp_1', userId: 'usr_autor' };
 const input = { role: 'Sua orientadora', pronoun: 'she' as const, studioKey: 'estudio-jovem-8' };
@@ -35,8 +35,14 @@ let budgetExceeded: boolean;
 let sentPhoto: { mediaType: string } | null;
 let sentVoice: { mime: string; filename: string } | null;
 let sentVoices: Array<{ mime: string; filename: string }>;
+/** retratos pedidos à plataforma (link e pasta); `portraitFails` = links que falham */
+let portraits: Array<{ url: string; name: string; privateFolder?: string }>;
+let portraitFails: RegExp | null;
 
-function deps(over: { simulated?: boolean } = {}) {
+/** prévia como o HeyGen devolve: link assinado em files2.heygen.ai */
+const heygenPreview = (generationId: string) => `https://files2.heygen.ai/avatar/v3/${generationId.replace(/[^0-9a-z_]/gi, '').slice(0, 24)}/preview.webp?Expires=9999999999&Signature=x`;
+
+function deps(over: { simulated?: boolean; previews?: boolean } = {}) {
   const sim = new SimulatedHeyGenLooks();
   return {
     db: {} as never,
@@ -45,7 +51,11 @@ function deps(over: { simulated?: boolean } = {}) {
       simulated: true,
       async createCharacterFromPhoto(i: Parameters<SimulatedHeyGenLooks['createCharacterFromPhoto']>[0]) { counts.looks++; sentPhoto = { mediaType: i.photo.mediaType }; return sim.createCharacterFromPhoto(i); },
       async generateLookFromPrompt(i: Parameters<SimulatedHeyGenLooks['generateLookFromPrompt']>[0]) { counts.looks++; return sim.generateLookFromPrompt(i); },
-      getLookGeneration: (id: string) => sim.getLookGeneration(id),
+      // com `previews`, cada visual pronto traz o próprio link assinado, como no HeyGen
+      getLookGeneration: async (id: string) => {
+        const r = await sim.getLookGeneration(id);
+        return over.previews && r.status === 'completed' ? { ...r, previewUrl: heygenPreview(id) } : r;
+      },
       deleteAvatarGroup: vi.fn(async () => undefined),
     },
     voices: {
@@ -64,6 +74,10 @@ function deps(over: { simulated?: boolean } = {}) {
     referenceImageFor: async () => ({ base64: 'cGNn', mediaType: 'image/png' }),
     wouldSpend: (phase: string) => void counts.brake.push(phase),
     budgetCheck: async (addUsd: number) => ({ kind: 'media' as const, limitUsd: 50, spentUsd: budgetExceeded ? 49.99 : 0, addUsd, remainingUsd: budgetExceeded ? 0.01 : 50, exceeded: budgetExceeded }),
+    savePortrait: async (i: { url: string; name: string; privateFolder?: string }) => {
+      portraits.push({ url: i.url, name: i.name, ...(i.privateFolder ? { privateFolder: i.privateFolder } : {}) });
+      return portraitFails?.test(i.name) ? { erro: 'HTTP 403 (link vencido)' } : { url: `/api/assets/ast_ret_${i.name}`, createdAssetId: `ast_ret_${i.name}` };
+    },
   };
 }
 
@@ -73,6 +87,8 @@ beforeEach(() => {
   voiceMime = 'audio/webm';
   voiceFiles = null;
   sentVoices = [];
+  portraits = [];
+  portraitFails = null;
   Object.assign(counts, { looks: 0, clone: 0, reads: [], toJpeg: 0, toMp3: 0, brake: [] });
   budgetExceeded = false;
   sentPhoto = sentVoice = null;
@@ -285,6 +301,63 @@ describe('passos da geração', () => {
     expect(counts.looks).toBe(1);
     expect((await advanceGeneration(d, actor, capture.id, { retryFailed: true })).status).toBe('generating');
     expect(counts.looks).toBe(2);
+  });
+});
+
+describe('retrato do avatar na plataforma', () => {
+  it('modo real: ao terminar, as câmeras e o instrutor apontam para /api/assets, na pasta da captura, e os ids ficam na geração', async () => {
+    const steps = await runAll(deps({ simulated: false, previews: true }));
+    expect(steps.at(-1)).toBe('done');
+    expect(portraits).toHaveLength(3);
+    expect(portraits.every((p) => p.url.startsWith('https://files2.heygen.ai/') && p.privateFolder === 'wsp_1/presenter-captures/pcap_abc12345')).toBe(true);
+    const presenter = lib.upsertTemplate.mock.calls.map((c) => c[1].template).find((t) => t.kind === 'presenter');
+    const cams = presenter.data.cameraKits[0].cameras as Array<{ id: string; previewUrl?: string }>;
+    expect(cams.map((c) => c.previewUrl)).toEqual(['/api/assets/ast_ret_cam_julia8_esq', '/api/assets/ast_ret_cam_julia8_dir', '/api/assets/ast_ret_cam_julia8_34']);
+    expect(presenter.data.previewUrl).toMatch(/^\/api\/assets\/ast_ret_/);
+    expect(JSON.stringify(presenter.data)).not.toMatch(/heygen\.ai/);
+    expect(capture.generation!.portraitAssetIds).toEqual(['ast_ret_cam_julia8_esq', 'ast_ret_cam_julia8_dir', 'ast_ret_cam_julia8_34']);
+    expect(capture.generation!.heygen.cameras.every((c) => c.previewUrl?.startsWith('/api/assets/'))).toBe(true);
+    // pronto: chamar de novo não baixa de novo
+    await advanceGeneration(deps({ simulated: false, previews: true }), actor, capture.id);
+    expect(portraits).toHaveLength(3);
+  });
+
+  it('falha no download não derruba a geração: fica pronta, sem o link externo, com nota', async () => {
+    portraitFails = /./;
+    const steps = await runAll(deps({ simulated: false, previews: true }));
+    expect(steps.at(-1)).toBe('done');
+    expect(capture.status).toBe('ready');
+    const presenter = lib.upsertTemplate.mock.calls.map((c) => c[1].template).find((t) => t.kind === 'presenter');
+    expect(presenter.data).not.toHaveProperty('previewUrl');
+    expect(JSON.stringify(presenter.data)).not.toMatch(/heygen\.ai/);
+    expect(capture.generation!.portraitAssetIds).toBeUndefined();
+    expect(capture.generation!.notes.some((n) => /retrato de cam_julia8_esq não foi guardado.*link vencido/.test(n))).toBe(true);
+  });
+
+  it('modo de demonstração: nada é baixado', async () => {
+    await runAll(deps({ previews: true }));
+    expect(portraits).toEqual([]);
+    expect(capture.generation!.portraitAssetIds).toBeUndefined();
+  });
+
+  it('apagar a geração: fornecedor, depois os retratos no storage, depois as linhas', async () => {
+    const order: string[] = [];
+    const g: Generation = { approvedBy: 'u', approvedAt: 'x', simulated: false, ...input, presenterKey: 'k', kitKey: 'k2', photoAssetId: 'ast_frente', heygen: { groupId: 'grp_1', cameras: [] }, notes: [], portraitAssetIds: ['ast_ret_1'] };
+    caps.getCapture.mockResolvedValue({ ...capture, generation: g });
+    caps.generationPortraitFiles.mockImplementation(async () => { order.push('lista'); return [{ storageProvider: 'memoria', storageKey: 'wsp_1/presenter-captures/pcap_abc12345/retrato-cam.webp' }]; });
+    caps.clearGeneration.mockImplementation(async () => { order.push('linhas'); return { deletedTemplates: 2 }; });
+    const d = deps({ simulated: false });
+    d.looks.deleteAvatarGroup.mockImplementation(async () => void order.push('heygen'));
+    const storage = { provider: 'memoria', deleteObject: vi.fn(async (k: string) => void order.push(`storage:${k.split('/').pop()}`)) };
+    const r = await removeGeneration({ db: {} as never, providers: { simulated: false, looks: d.looks as never, voices: d.voices as never }, storage: storage as never }, actor, capture.id);
+    expect(r).toEqual({ heygen: true, elevenlabs: false, deletedTemplates: 2 });
+    expect(order).toEqual(['heygen', 'lista', 'storage:retrato-cam.webp', 'linhas']);
+
+    // retrato em outro storage: nada é apagado aqui (as linhas ficam para tentar de novo)
+    order.length = 0;
+    caps.clearGeneration.mockClear();
+    await fails(removeGeneration({ db: {} as never, providers: { simulated: false, looks: d.looks as never, voices: d.voices as never }, storage: { ...storage, provider: 's3' } as never }, actor, capture.id), 'CONFLICT', /outro storage/);
+    expect(caps.clearGeneration).not.toHaveBeenCalled();
   });
 });
 

@@ -5,6 +5,7 @@ import { getMediaConfig } from '@/server/media';
 import { ffmpegConverter } from '@/server/media-probe';
 import { studioAsset } from '@/server/new-instructor';
 import type { GenerationDeps, GenerationProviders } from '@/server/presenter-generation';
+import { portraitSaver } from '@/server/presenter-portraits';
 import { mediaBudgetCheck } from '@/server/spend';
 import { HttpError } from '@/server/viewer';
 import { errorResponse, getLooksProvider, lookRateLimiter, looksError, referenceImageFromAsset } from '../../../media/looks/_lib/looks';
@@ -65,6 +66,8 @@ export function generationDeps(db: Database, workspaceId: string, providers: Gen
       if (!slot.ok) throw new RateLimited(slot.retryAfterSeconds);
     },
     budgetCheck: (addUsd) => mediaBudgetCheck(workspaceId, addUsd),
+    // retrato do avatar guardado na plataforma ao terminar (nunca o link do HeyGen)
+    savePortrait: portraitSaver(db),
   };
 }
 

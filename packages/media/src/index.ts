@@ -14,6 +14,7 @@ export * from './brand-tokens';
 export * from './simulation';
 export * from './scene';
 export * from './sniff';
+export * from './portrait';
 export * from './heygen-looks';
 export * from './new-instructor';
 export * from './real-presenter';

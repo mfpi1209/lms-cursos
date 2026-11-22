@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getDb, presenterCaptures } from '@lms/db';
 import { TemplateKeySchema } from '@lms/course-schema';
+import { getStorage } from '@lms/media';
 import { parseBody } from '@/server/http';
 import { HttpError, requireEditor } from '@/server/viewer';
 import { advanceGeneration, generationStatus, quoteGeneration, removeGeneration, startGeneration } from '@/server/presenter-generation';
@@ -73,7 +74,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     const viewer = await requireEditor();
     const captureId = await captureIdOf(ctx);
     const providers = getGenerationProviders();
-    const r = await removeGeneration({ db: getDb(), providers: 'unavailable' in providers ? null : providers }, { workspaceId: viewer.workspace.id, userId: viewer.user.id }, captureId);
+    const r = await removeGeneration({ db: getDb(), providers: 'unavailable' in providers ? null : providers, storage: await getStorage() }, { workspaceId: viewer.workspace.id, userId: viewer.user.id }, captureId);
     return NextResponse.json(r);
   } catch (e) {
     return generationError(e);
