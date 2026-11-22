@@ -46,6 +46,8 @@ export interface InstructorSpec {
   sceneryPrompt: string;
   /** prefixo das câmeras (padrão: nome sem acento) */
   camPrefix?: string;
+  /** de onde veio o personagem, gravado na câmera base (padrão: "Personagem novo (nome), só texto") */
+  baseLabel?: string;
 }
 
 export interface InstructorState {
@@ -158,7 +160,7 @@ export async function advanceInstructor(
     const baseName = `${spec.name} · base`.slice(0, 60);
     const idempotencyKey = lookIdempotencyKey(workspaceId, `novo_personagem:${spec.name}`, spec.characterPrompt);
     const { generationId } = await gen.createCharacterFromPrompt({ prompt: spec.characterPrompt, name: baseName, aspectRatio: '16:9', idempotencyKey });
-    state.base = { id: instructorBaseId(spec.name), name: baseName, lookId: generationId, generationId, status: 'generating', nativeFraming: 'medium', angle: 'front', placement: 'center', generationPrompt: `Personagem novo (${spec.name}), só texto` };
+    state.base = { id: instructorBaseId(spec.name), name: baseName, lookId: generationId, generationId, status: 'generating', nativeFraming: 'medium', angle: 'front', placement: 'center', generationPrompt: spec.baseLabel ?? `Personagem novo (${spec.name}), só texto` };
     changed = true;
     started.push(generationId);
     return out('character');

@@ -82,6 +82,8 @@ export interface PresenterCaptureAssetMetadata {
   role: 'photo' | 'voice';
   /** pose da foto (`PRESENTER_CAPTURE_POSES`) */
   pose?: string;
+  /** qual gravação de voz (`PRESENTER_VOICE_TAKES`) */
+  take?: string;
 }
 
 export interface AssetMetadata {

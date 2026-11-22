@@ -181,6 +181,11 @@ export const PresenterTemplateDataSchema = z.object({
    * Enquanto `status` não é `ready`, as câmeras do kit estão gerando e o kit ainda não existe.
    */
   creation: PresenterCreationSchema.optional(),
+  /**
+   * apresentador REAL: avatar e voz gerados do rosto e da voz de uma pessoa que autorizou (captura `pcap_…`).
+   * Vídeos com este instrutor levam o aviso de apresentador gerado por IA; apagar a captura apaga este modelo.
+   */
+  realPerson: z.object({ captureId: z.string().min(1).max(64) }).optional(),
 });
 export type PresenterTemplateData = z.infer<typeof PresenterTemplateDataSchema>;
 

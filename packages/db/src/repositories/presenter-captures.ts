@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Database, DbOrTx } from '../client';
 import { newId } from '../ids';
 import { DomainError } from '../errors';
@@ -7,8 +7,13 @@ import {
   PRESENTER_CAPTURE_LIMITS as LIMITS,
   PRESENTER_CAPTURE_POSES,
   PRESENTER_CONSENT_MODES,
+  PRESENTER_VOICE_TAKES,
+  captureHasProviderArtifacts,
+  type PresenterCaptureGeneration,
   type PresenterCapturePose,
   type PresenterCaptureStatus,
+  type PresenterCaptureVoiceTake,
+  type PresenterVoiceTake,
   type PresenterConsentMode,
 } from '../schema/presenter-capture';
 
@@ -16,11 +21,13 @@ import {
  * Captura de apresentador REAL (fotos do rosto + amostra de voz + autorização). Regras que valem aqui, qualquer que
  * seja a rota que chame:
  *  - sem o aceite do termo (`consent.accepted === true`) nada é gravado;
- *  - de 3 a 6 fotos e uma amostra de voz de 10 s a 2 min;
+ *  - de 3 a 6 fotos e de 1 a 3 gravações de voz (10 s a 2 min cada, 3 min somadas);
  *  - sempre com o workspace no filtro;
  *  - este pacote não acessa o storage: quem chama grava os arquivos antes de `createCapture` e apaga os objetos antes
  *    de `deleteCapture` (a lista vem de `captureFiles`).
- * Nenhuma função daqui chama fornecedor: o estado gravado é sempre `awaiting_generation`.
+ * Nenhuma função daqui chama fornecedor. A geração do avatar e da voz (aprovada à parte) grava o andamento por
+ * `saveGeneration`; enquanto houver personagem ou voz num fornecedor, a exclusão é recusada até quem chama apagar lá
+ * e registrar com `clearGeneration`.
  */
 
 export interface CaptureFileInput {
@@ -39,7 +46,8 @@ export interface CreateCaptureInput {
   registeredBy: string;
   name: string;
   photos: Array<CaptureFileInput & { pose: PresenterCapturePose }>;
-  voice: CaptureFileInput & { durationSeconds: number };
+  /** de 1 a 3 gravações de voz, na ordem */
+  voices: Array<CaptureFileInput & { durationSeconds: number; take: PresenterVoiceTake }>;
   consent: { accepted: boolean; name: string; mode: PresenterConsentMode; termVersion: string; termSha256: string; at?: Date };
 }
 
@@ -48,8 +56,11 @@ export interface CaptureView {
   name: string;
   status: PresenterCaptureStatus;
   photos: Array<{ assetId: string; pose: PresenterCapturePose }>;
+  /** primeira gravação (compatibilidade); todas estão em `voiceTakes` */
   voiceAssetId: string;
+  /** soma das gravações */
   voiceDurationSeconds: number;
+  voiceTakes: PresenterCaptureVoiceTake[];
   consentName: string;
   consentMode: PresenterConsentMode;
   consentAt: string;
@@ -57,6 +68,7 @@ export interface CaptureView {
   registeredBy: string;
   registeredByName: string | null;
   createdAt: string;
+  generation: PresenterCaptureGeneration | null;
 }
 
 export const newCaptureId = () => newId('pcap');
@@ -70,7 +82,7 @@ export function assertCaptureInput(input: CreateCaptureInput): void {
   // a autorização vem antes de tudo: sem aceite, nem olhamos o resto
   if (input.consent.accepted !== true) invalid('Sem a autorização da pessoa não é possível salvar as fotos e a voz.');
   const consentName = input.consent.name.trim();
-  if (consentName.length < LIMITS.consentNameMin || consentName.length > LIMITS.consentNameMax) invalid('Informe o nome completo de quem autoriza.');
+  if (consentName.length < LIMITS.consentNameMin || consentName.length > LIMITS.consentNameMax || !/\S\s+\S/.test(consentName)) invalid('Informe o nome completo de quem autoriza (nome e sobrenome).');
   if (!PRESENTER_CONSENT_MODES.includes(input.consent.mode)) invalid('Diga se quem registra é a própria pessoa ou alguém em nome dela.');
   if (!input.consent.termVersion.trim() || !/^[0-9a-f]{64}$/.test(input.consent.termSha256)) invalid('Versão do termo de autorização ausente.');
   const name = input.name.trim();
@@ -82,10 +94,18 @@ export function assertCaptureInput(input: CreateCaptureInput): void {
   }
   const fixed = input.photos.filter((p) => p.pose !== 'extra').map((p) => p.pose);
   if (new Set(fixed).size !== fixed.length) invalid('Cada pose aparece uma vez só.');
-  const d = input.voice.durationSeconds;
-  if (!Number.isFinite(d) || d < LIMITS.voiceMinSeconds) invalid(`A amostra de voz precisa ter ao menos ${LIMITS.voiceMinSeconds} segundos.`);
-  if (d > LIMITS.voiceMaxSeconds) invalid(`A amostra de voz pode ter no máximo ${LIMITS.voiceMaxSeconds / 60} minutos.`);
-  if (!input.voice.mimeType.startsWith('audio/')) invalid('A amostra de voz precisa ser um arquivo de áudio.');
+  if (input.voices.length < 1 || input.voices.length > LIMITS.voiceTakesMax) invalid(`Envie de 1 a ${LIMITS.voiceTakesMax} gravações de voz.`);
+  if (new Set(input.voices.map((v) => v.take)).size !== input.voices.length) invalid('Cada gravação de voz aparece uma vez só.');
+  let total = 0;
+  for (const v of input.voices) {
+    if (!PRESENTER_VOICE_TAKES.includes(v.take)) invalid('Gravação de voz desconhecida.');
+    const d = v.durationSeconds;
+    if (!Number.isFinite(d) || d < LIMITS.voiceMinSeconds) invalid(`Cada gravação de voz precisa ter ao menos ${LIMITS.voiceMinSeconds} segundos.`);
+    if (d > LIMITS.voiceMaxSeconds) invalid(`Cada gravação de voz pode ter no máximo ${LIMITS.voiceMaxSeconds / 60} minutos.`);
+    if (!v.mimeType.startsWith('audio/')) invalid('A gravação de voz precisa ser um arquivo de áudio.');
+    total += d;
+  }
+  if (total > LIMITS.voiceTotalMaxSeconds) invalid(`As gravações de voz somadas podem ter no máximo ${LIMITS.voiceTotalMaxSeconds / 60} minutos.`);
 }
 
 /**
@@ -115,30 +135,36 @@ export async function createCapture(db: Database, input: CreateCaptureInput): Pr
       });
       photos.push({ assetId, pose: p.pose });
     }
-    const voiceAssetId = newId('ast');
-    await tx.insert(s.assets).values({
-      id: voiceAssetId,
-      workspaceId: input.workspaceId,
-      kind: 'audio',
-      source: 'upload',
-      mimeType: input.voice.mimeType,
-      sizeBytes: input.voice.sizeBytes,
-      storageProvider: input.voice.storageProvider,
-      storageKey: input.voice.storageKey,
-      originalName: input.voice.originalName?.slice(0, 200),
-      sha256: input.voice.sha256,
-      durationSeconds: input.voice.durationSeconds,
-      createdBy: input.registeredBy,
-      metadata: { presenterCapture: { captureId: input.id, role: 'voice' } },
-    });
+    const voiceTakes: PresenterCaptureVoiceTake[] = [];
+    for (const v of input.voices) {
+      const assetId = newId('ast');
+      await tx.insert(s.assets).values({
+        id: assetId,
+        workspaceId: input.workspaceId,
+        kind: 'audio',
+        source: 'upload',
+        mimeType: v.mimeType,
+        sizeBytes: v.sizeBytes,
+        storageProvider: v.storageProvider,
+        storageKey: v.storageKey,
+        originalName: v.originalName?.slice(0, 200),
+        sha256: v.sha256,
+        durationSeconds: v.durationSeconds,
+        createdBy: input.registeredBy,
+        metadata: { presenterCapture: { captureId: input.id, role: 'voice', take: v.take } },
+      });
+      voiceTakes.push({ assetId, take: v.take, durationSeconds: v.durationSeconds });
+    }
+    const voiceTotal = Math.round(voiceTakes.reduce((n, v) => n + v.durationSeconds, 0) * 10) / 10;
     await tx.insert(s.presenterCaptures).values({
       id: input.id,
       workspaceId: input.workspaceId,
       name: input.name.trim(),
       status: 'awaiting_generation',
       photos,
-      voiceAssetId,
-      voiceDurationSeconds: input.voice.durationSeconds,
+      voiceAssetId: voiceTakes[0]!.assetId,
+      voiceDurationSeconds: voiceTotal,
+      voiceTakes,
       consentName: input.consent.name.trim(),
       consentMode: input.consent.mode,
       consentAt,
@@ -153,7 +179,7 @@ export async function createCapture(db: Database, input: CreateCaptureInput): Pr
       action: 'presenter_capture.create',
       entityType: 'presenter_capture',
       entityId: input.id,
-      data: { fotos: photos.length, vozSegundos: Math.round(input.voice.durationSeconds), termo: input.consent.termVersion.trim(), modo: input.consent.mode },
+      data: { fotos: photos.length, gravacoes: voiceTakes.length, vozSegundos: Math.round(voiceTotal), termo: input.consent.termVersion.trim(), modo: input.consent.mode },
     });
   });
   return (await getCapture(db, input.workspaceId, input.id))!;
@@ -166,6 +192,7 @@ const cols = {
   photos: s.presenterCaptures.photos,
   voiceAssetId: s.presenterCaptures.voiceAssetId,
   voiceDurationSeconds: s.presenterCaptures.voiceDurationSeconds,
+  voiceTakes: s.presenterCaptures.voiceTakes,
   consentName: s.presenterCaptures.consentName,
   consentMode: s.presenterCaptures.consentMode,
   consentAt: s.presenterCaptures.consentAt,
@@ -173,10 +200,17 @@ const cols = {
   registeredBy: s.presenterCaptures.registeredBy,
   registeredByName: s.user.name,
   createdAt: s.presenterCaptures.createdAt,
+  generation: s.presenterCaptures.generation,
 };
 
+/** Gravações de voz da linha; captura antiga (uma gravação só) vira uma lista de um item. */
+function takesOf(r: { voiceTakes: PresenterCaptureVoiceTake[] | null; voiceAssetId: string; voiceDurationSeconds: number }): PresenterCaptureVoiceTake[] {
+  return r.voiceTakes?.length ? r.voiceTakes : [{ assetId: r.voiceAssetId, take: 'opening', durationSeconds: Number(r.voiceDurationSeconds) }];
+}
+
 function view(r: { [K in keyof typeof cols]: unknown }): CaptureView {
-  return { ...(r as unknown as CaptureView), voiceDurationSeconds: Number(r.voiceDurationSeconds), consentAt: (r.consentAt as Date).toISOString(), createdAt: (r.createdAt as Date).toISOString() };
+  const row = r as unknown as CaptureView & { voiceTakes: PresenterCaptureVoiceTake[] | null };
+  return { ...row, voiceDurationSeconds: Number(r.voiceDurationSeconds), voiceTakes: takesOf(row), consentAt: (r.consentAt as Date).toISOString(), createdAt: (r.createdAt as Date).toISOString() };
 }
 
 export async function listCaptures(db: DbOrTx, workspaceId: string): Promise<CaptureView[]> {
@@ -202,22 +236,119 @@ export async function getCapture(db: DbOrTx, workspaceId: string, captureId: str
 
 async function assetIdsOf(db: DbOrTx, workspaceId: string, captureId: string) {
   const [row] = await db
-    .select({ photos: s.presenterCaptures.photos, voiceAssetId: s.presenterCaptures.voiceAssetId, generation: s.presenterCaptures.generation })
+    .select({ photos: s.presenterCaptures.photos, voiceAssetId: s.presenterCaptures.voiceAssetId, voiceDurationSeconds: s.presenterCaptures.voiceDurationSeconds, voiceTakes: s.presenterCaptures.voiceTakes, generation: s.presenterCaptures.generation })
     .from(s.presenterCaptures)
     .where(and(eq(s.presenterCaptures.workspaceId, workspaceId), eq(s.presenterCaptures.id, captureId)))
     .limit(1);
   if (!row) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
-  return { ids: [...row.photos.map((p) => p.assetId), row.voiceAssetId], generation: row.generation };
+  return { ids: [...row.photos.map((p) => p.assetId), ...takesOf(row).map((v) => v.assetId)], generation: row.generation };
 }
 
 /**
- * Recusa a exclusão enquanto existir avatar ou voz criados em fornecedor a partir desta captura (passo seguinte):
- * apagar aqui e deixar o rosto ou a voz clonada lá fora seria uma exclusão pela metade.
+ * Recusa a exclusão enquanto existir avatar ou voz criados em fornecedor a partir desta captura: apagar aqui e deixar
+ * o rosto ou a voz clonada lá fora seria uma exclusão pela metade. Quem chama apaga lá e registra com `clearGeneration`.
  */
-function assertDeletable(g: s.PresenterCaptureGeneration | null): void {
-  if (g && (g.heygen?.avatarGroupId || g.heygen?.lookIds?.length || g.elevenlabs?.voiceId)) {
-    throw new DomainError('CONFLICT', 'Este apresentador já tem avatar ou voz criados no fornecedor. Apague primeiro lá (a exclusão automática no fornecedor ainda não existe) e tente de novo.');
+function assertDeletable(g: PresenterCaptureGeneration | null): void {
+  if (captureHasProviderArtifacts(g)) {
+    throw new DomainError('CONFLICT', 'Este apresentador tem avatar ou voz criados no fornecedor. Eles precisam ser apagados lá antes; nada foi apagado aqui.');
   }
+}
+
+/** Modelos da biblioteca criados a partir da captura (instrutor marcado com `realPerson.captureId` e o kit dele). */
+async function deleteCaptureTemplates(tx: DbOrTx, workspaceId: string, captureId: string, g: PresenterCaptureGeneration | null): Promise<number> {
+  const presenters = await tx
+    .delete(s.libraryTemplates)
+    .where(and(eq(s.libraryTemplates.workspaceId, workspaceId), eq(s.libraryTemplates.kind, 'presenter'), sql`${s.libraryTemplates.data} -> 'realPerson' ->> 'captureId' = ${captureId}`))
+    .returning({ key: s.libraryTemplates.key });
+  const presenterKeys = [...new Set([...presenters.map((p) => p.key), ...(g?.published ? [g.presenterKey] : [])])];
+  if (!presenterKeys.length) return 0;
+  const kits = await tx
+    .delete(s.libraryTemplates)
+    .where(and(eq(s.libraryTemplates.workspaceId, workspaceId), eq(s.libraryTemplates.kind, 'kit'), inArray(sql`${s.libraryTemplates.data} ->> 'presenterKey'`, presenterKeys)))
+    .returning({ key: s.libraryTemplates.key });
+  return presenters.length + kits.length;
+}
+
+export interface CaptureAsset {
+  id: string;
+  mimeType: string;
+  sizeBytes: number | null;
+  sha256: string | null;
+  storageProvider: string;
+  storageKey: string;
+}
+
+/** A captura com os arquivos (para quem vai ler a foto e a voz do storage na geração aprovada). */
+export async function getCaptureWithAssets(
+  db: DbOrTx,
+  workspaceId: string,
+  captureId: string,
+): Promise<{ capture: CaptureView; photos: Array<CaptureAsset & { pose: PresenterCapturePose }>; voices: Array<CaptureAsset & { take: PresenterVoiceTake; durationSeconds: number }> } | null> {
+  const capture = await getCapture(db, workspaceId, captureId);
+  if (!capture) return null;
+  const ids = [...capture.photos.map((p) => p.assetId), ...capture.voiceTakes.map((v) => v.assetId)];
+  const rows = await db
+    .select({ id: s.assets.id, mimeType: s.assets.mimeType, sizeBytes: s.assets.sizeBytes, sha256: s.assets.sha256, storageProvider: s.assets.storageProvider, storageKey: s.assets.storageKey })
+    .from(s.assets)
+    .where(and(eq(s.assets.workspaceId, workspaceId), inArray(s.assets.id, ids)));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const voices = capture.voiceTakes.flatMap((v) => (byId.has(v.assetId) ? [{ ...byId.get(v.assetId)!, take: v.take, durationSeconds: v.durationSeconds }] : []));
+  const photos = capture.photos.flatMap((p) => (byId.has(p.assetId) ? [{ ...byId.get(p.assetId)!, pose: p.pose }] : []));
+  if (voices.length !== capture.voiceTakes.length || photos.length !== capture.photos.length) throw new DomainError('CONFLICT', 'Os arquivos deste apresentador não estão completos. Nada foi enviado.');
+  return { capture, photos, voices };
+}
+
+/**
+ * Grava o andamento da geração (estado + o que existe em cada fornecedor). `audit` registra a aprovação da ação paga
+ * (sem nome nem arquivo). A linha é travada: dois passos ao mesmo tempo não se sobrescrevem às cegas (`expected` é o
+ * estado que quem chama leu).
+ */
+export async function saveGeneration(
+  db: Database,
+  input: { workspaceId: string; captureId: string; status: PresenterCaptureStatus; generation: PresenterCaptureGeneration; expectedStatus?: PresenterCaptureStatus; audit?: { actorId: string; action: string; data: Record<string, unknown> } },
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ id: s.presenterCaptures.id, status: s.presenterCaptures.status })
+      .from(s.presenterCaptures)
+      .where(and(eq(s.presenterCaptures.workspaceId, input.workspaceId), eq(s.presenterCaptures.id, input.captureId)))
+      .for('update')
+      .limit(1);
+    if (!row) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
+    if (input.expectedStatus && row.status !== input.expectedStatus) throw new DomainError('CONFLICT', 'A geração deste apresentador mudou em outra aba. Recarregue a página.');
+    await tx.update(s.presenterCaptures).set({ status: input.status, generation: input.generation, updatedAt: new Date() }).where(eq(s.presenterCaptures.id, row.id));
+    if (input.audit) {
+      await tx.insert(s.auditLogs).values({ id: newId('aud'), workspaceId: input.workspaceId, actorId: input.audit.actorId, action: input.audit.action, entityType: 'presenter_capture', entityId: row.id, data: input.audit.data });
+    }
+  });
+}
+
+/**
+ * Depois de apagar o personagem e a voz no fornecedor (quem chama apaga): tira da biblioteca o instrutor e o kit
+ * criados desta captura, zera a geração e volta a captura para `awaiting_generation`. Fica a auditoria, sem nome.
+ */
+export async function clearGeneration(db: Database, input: { workspaceId: string; captureId: string; actorId: string; providers: { heygen: boolean; elevenlabs: boolean } }): Promise<{ deletedTemplates: number }> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ id: s.presenterCaptures.id, generation: s.presenterCaptures.generation })
+      .from(s.presenterCaptures)
+      .where(and(eq(s.presenterCaptures.workspaceId, input.workspaceId), eq(s.presenterCaptures.id, input.captureId)))
+      .for('update')
+      .limit(1);
+    if (!row) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
+    const deletedTemplates = await deleteCaptureTemplates(tx, input.workspaceId, row.id, row.generation);
+    await tx.update(s.presenterCaptures).set({ status: 'awaiting_generation', generation: null, updatedAt: new Date() }).where(eq(s.presenterCaptures.id, row.id));
+    await tx.insert(s.auditLogs).values({
+      id: newId('aud'),
+      workspaceId: input.workspaceId,
+      actorId: input.actorId,
+      action: 'presenter_capture.generation_delete',
+      entityType: 'presenter_capture',
+      entityId: row.id,
+      data: { simulado: row.generation?.simulated ?? false, heygen: input.providers.heygen, elevenlabs: input.providers.elevenlabs, modelos: deletedTemplates },
+    });
+    return { deletedTemplates };
+  });
 }
 
 /**
@@ -245,7 +376,9 @@ export async function deleteCapture(db: Database, input: { workspaceId: string; 
       .limit(1);
     if (!row) throw new DomainError('NOT_FOUND', 'Apresentador não encontrado');
     assertDeletable(row.generation);
-    const ids = [...row.photos.map((p) => p.assetId), row.voiceAssetId];
+    const ids = [...row.photos.map((p) => p.assetId), ...takesOf(row).map((v) => v.assetId)];
+    // instrutor e kit criados desta captura (geração simulada, ou sobra de uma limpeza interrompida) saem junto
+    const templates = await deleteCaptureTemplates(tx, input.workspaceId, row.id, row.generation);
     await tx.delete(s.presenterCaptures).where(eq(s.presenterCaptures.id, row.id));
     const gone = await tx.delete(s.assets).where(and(eq(s.assets.workspaceId, input.workspaceId), inArray(s.assets.id, ids))).returning({ id: s.assets.id });
     await tx.insert(s.auditLogs).values({
@@ -255,7 +388,7 @@ export async function deleteCapture(db: Database, input: { workspaceId: string; 
       action: 'presenter_capture.delete',
       entityType: 'presenter_capture',
       entityId: row.id,
-      data: { motivo: input.reason ?? 'pedido pela tela do estúdio', arquivos: gone.length, termo: row.consentTermVersion, autorizadoEm: row.consentAt.toISOString() },
+      data: { motivo: input.reason ?? 'pedido pela tela do estúdio', arquivos: gone.length, modelos: templates, termo: row.consentTermVersion, autorizadoEm: row.consentAt.toISOString() },
     });
     return { deletedAssets: gone.length };
   });

@@ -68,6 +68,8 @@ export interface LookGenerationResult {
   error?: string;
   /** motores aceitos pelo look (quando o provedor informa) */
   supportedEngines?: string[];
+  /** personagem (grupo) a que o look pertence, quando o provedor informa */
+  groupId?: string;
 }
 
 export interface GenerateLookInput {
@@ -90,6 +92,36 @@ export interface LookGenerator {
 /** Gerador que também cria personagem NOVO só por texto (instrutor novo). */
 export interface CharacterLookGenerator extends LookGenerator {
   createCharacterFromPrompt(input: Omit<GenerateLookInput, 'sourceLookId'>): Promise<{ generationId: string }>;
+}
+
+/** Foto embutida (PNG ou JPEG, até 5 MB decodificados) de onde o HeyGen cria o personagem. */
+export interface AvatarPhoto {
+  base64: string;
+  mediaType: string;
+}
+
+/**
+ * Personagem a partir da FOTO de uma pessoa real (apresentador real). Documentação consultada em 2026-11-22:
+ * - https://developers.heygen.com/docs/avatar-from-photo
+ * - https://developers.heygen.com/docs/avatar-consent
+ * - https://developers.heygen.com/reference/delete-avatar-group (DELETE /v3/avatars/{group_id})
+ *
+ * Fatos documentados:
+ * - POST /v3/avatars `{ type: "photo", name, file }`, com `file` no mesmo formato das imagens de referência
+ *   (`url` | `asset_id` | `base64`). Sem `avatar_group_id` nasce um personagem novo. A resposta e a consulta são as
+ *   mesmas da criação por texto; a falha traz `error.code` `training_failed` ou `moderation_failed`.
+ * - CONSENTIMENTO: o HeyGen NÃO confere nem guarda autorização para avatar por foto (`consent_status: null`);
+ *   obter e registrar a autorização da pessoa é responsabilidade de quem chama. Aqui isso é a captura com o termo
+ *   aceito: quem chama este método já conferiu a autorização.
+ * - DELETE /v3/avatars/{group_id} apaga o personagem e todos os visuais dele, sem volta. 404 `avatar_not_found`.
+ *
+ * NOT FOUND IN DOCS: formatos e tamanho máximo da foto (mandamos PNG ou JPEG de até 5 MB, o limite das imagens de
+ * referência), custo em créditos, e se os dados de treino somem do fornecedor ao apagar o grupo.
+ */
+export interface PhotoAvatarGenerator extends LookGenerator {
+  createCharacterFromPhoto(input: { name: string; photo: AvatarPhoto; idempotencyKey: string }): Promise<{ generationId: string; groupId?: string }>;
+  /** apaga o personagem inteiro (todos os visuais); personagem que já não existe conta como apagado */
+  deleteAvatarGroup(groupId: string): Promise<void>;
 }
 
 const ANGLE_TEXT: Record<CameraAngle, string> = {
@@ -221,7 +253,7 @@ function mapStatus(raw: unknown, hasPreview: boolean): LookGenerationStatus {
   }
 }
 
-export class HeyGenLooksAdapter implements CharacterLookGenerator {
+export class HeyGenLooksAdapter implements CharacterLookGenerator, PhotoAvatarGenerator {
   readonly provider = 'heygen';
   readonly simulated = false;
   readonly adapterVersion = HEYGEN_LOOKS_ADAPTER_VERSION;
@@ -266,8 +298,8 @@ export class HeyGenLooksAdapter implements CharacterLookGenerator {
     return { prompt, referenceImages };
   }
 
-  private async postAvatar(body: Record<string, unknown>, idempotencyKey: string): Promise<{ generationId: string }> {
-    const r = await this.request<{ data?: { avatar_item?: { id?: string } | null } }>('/v3/avatars', {
+  private async postAvatar(body: Record<string, unknown>, idempotencyKey: string): Promise<{ generationId: string; groupId?: string }> {
+    const r = await this.request<{ data?: { avatar_item?: { id?: string; group_id?: string } | null; avatar_group?: { id?: string } | null } }>('/v3/avatars', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -275,13 +307,42 @@ export class HeyGenLooksAdapter implements CharacterLookGenerator {
     });
     const id = r?.data?.avatar_item?.id;
     if (!id) throw new Error('HeyGen: resposta sem id do visual gerado');
-    return { generationId: id };
+    const groupId = r?.data?.avatar_group?.id ?? r?.data?.avatar_item?.group_id;
+    return { generationId: id, ...(typeof groupId === 'string' && groupId ? { groupId } : {}) };
+  }
+
+  /**
+   * Personagem a partir da foto de uma pessoa REAL: POST /v3/avatars type=photo, foto embutida em base64. O HeyGen
+   * não confere autorização para avatar por foto: só chame com a autorização da pessoa registrada. PAGO.
+   */
+  async createCharacterFromPhoto(input: { name: string; photo: AvatarPhoto; idempotencyKey: string }): Promise<{ generationId: string; groupId?: string }> {
+    if (!IDEMPOTENCY_RE.test(input.idempotencyKey)) throw new Error('HeyGen: Idempotency-Key inválida');
+    if (!/^image\/(png|jpeg)$/i.test(input.photo.mediaType)) throw new Error('HeyGen: a foto precisa ser PNG ou JPEG');
+    const bytes = Buffer.from(input.photo.base64, 'base64').length;
+    if (!bytes) throw new Error('HeyGen: foto vazia');
+    if (bytes > MAX_REFERENCE_BASE64_BYTES) throw new Error('HeyGen: foto acima de 5 MB');
+    return this.postAvatar({
+      type: 'photo',
+      name: (input.name.trim() || 'Apresentador').slice(0, 100),
+      file: { type: 'base64', media_type: input.photo.mediaType.toLowerCase(), data: input.photo.base64 },
+    }, input.idempotencyKey);
+  }
+
+  async deleteAvatarGroup(groupId: string): Promise<void> {
+    if (!groupId) throw new Error('HeyGen: informe o personagem a apagar');
+    try {
+      await this.request(`/v3/avatars/${encodeURIComponent(groupId)}`, { method: 'DELETE' });
+    } catch (e) {
+      // já não existe lá: o objetivo (não sobrar nada no fornecedor) está cumprido
+      if (e instanceof HeyGenError && e.status === 404) return;
+      throw e;
+    }
   }
 
   async generateLookFromPrompt(input: GenerateLookInput): Promise<{ generationId: string }> {
     if (!input.sourceLookId) throw new Error('HeyGen: informe o look de origem');
     const { prompt, referenceImages } = this.validated(input);
-    return this.postAvatar({
+    const { generationId } = await this.postAvatar({
       type: 'prompt',
       name: (input.name ?? 'Câmera gerada por IA').slice(0, 100),
       prompt,
@@ -290,6 +351,7 @@ export class HeyGenLooksAdapter implements CharacterLookGenerator {
       // cenário como referência visual (documentado: reference_images, até 3 objetos {type,...})
       ...(referenceImages.length ? { reference_images: referenceImages } : {}),
     }, input.idempotencyKey);
+    return { generationId };
   }
 
   /**
@@ -300,13 +362,14 @@ export class HeyGenLooksAdapter implements CharacterLookGenerator {
    */
   async createCharacterFromPrompt(input: Omit<GenerateLookInput, 'sourceLookId'>): Promise<{ generationId: string }> {
     const { prompt, referenceImages } = this.validated(input);
-    return this.postAvatar({
+    const { generationId } = await this.postAvatar({
       type: 'prompt',
       name: (input.name ?? 'Apresentador gerado por IA').slice(0, 100),
       prompt,
       aspect_ratio: input.aspectRatio ?? '16:9',
       ...(referenceImages.length ? { reference_images: referenceImages } : {}),
     }, input.idempotencyKey);
+    return { generationId };
   }
 
   async getLookGeneration(generationId: string): Promise<LookGenerationResult> {
@@ -318,6 +381,7 @@ export class HeyGenLooksAdapter implements CharacterLookGenerator {
     if (status === 'completed') out.lookId = typeof d.id === 'string' ? d.id : generationId;
     if (previewUrl) out.previewUrl = previewUrl;
     if (Array.isArray(d.supported_api_engines)) out.supportedEngines = d.supported_api_engines.filter((e: unknown) => typeof e === 'string');
+    if (typeof d.group_id === 'string' && d.group_id) out.groupId = d.group_id;
     if (status === 'failed') out.error = (d.error?.message as string | undefined) ?? (d.error?.code as string | undefined) ?? 'Falha na geração do visual';
     return out;
   }
@@ -330,7 +394,7 @@ const SIM_PREFIX = 'sim_gen_';
  * carrega o look de origem para que o GET funcione mesmo após reiniciar o servidor; a geração já
  * nasce `completed` com lookId = origem + sufixo e o preview do look de origem.
  */
-export class SimulatedHeyGenLooks implements CharacterLookGenerator {
+export class SimulatedHeyGenLooks implements CharacterLookGenerator, PhotoAvatarGenerator {
   readonly provider = 'simulated';
   readonly simulated = true;
   private readonly registry = new Map<string, string>();
@@ -355,6 +419,16 @@ export class SimulatedHeyGenLooks implements CharacterLookGenerator {
   /** personagem novo simulado: "deriva" de `characterSource` (o 1º apresentador simulado, para ter prévia) */
   async createCharacterFromPrompt(input: Omit<GenerateLookInput, 'sourceLookId'>): Promise<{ generationId: string }> {
     return this.generateLookFromPrompt({ ...input, sourceLookId: this.characterSource });
+  }
+
+  /** avatar por foto simulado: nada sai do servidor; o visual "deriva" do apresentador simulado, como o personagem por texto */
+  async createCharacterFromPhoto(input: { name: string; photo: AvatarPhoto; idempotencyKey: string }): Promise<{ generationId: string; groupId?: string }> {
+    const { generationId } = await this.generateLookFromPrompt({ prompt: `foto:${input.name}`, idempotencyKey: input.idempotencyKey, sourceLookId: this.characterSource });
+    return { generationId, groupId: `sim_group_${createHash('sha256').update(input.idempotencyKey).digest('hex').slice(0, 12)}` };
+  }
+
+  async deleteAvatarGroup(): Promise<void> {
+    // simulação: não há nada no fornecedor
   }
 
   async getLookGeneration(generationId: string): Promise<LookGenerationResult> {

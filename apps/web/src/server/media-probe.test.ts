@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { ffmpegProber } from './media-probe';
+import { ffmpegProber, pcmLevels } from './media-probe';
 
 /**
  * O medidor de verdade (ffmpeg do sistema), com arquivos montados aqui: sem rede e sem fornecedor. Pulado onde não há
@@ -11,8 +11,8 @@ import { ffmpegProber } from './media-probe';
  */
 const hasFfmpeg = spawnSync(process.env.FFMPEG_PATH || 'ffmpeg', ['-version']).status === 0 && spawnSync(process.env.FFPROBE_PATH || 'ffprobe', ['-version']).status === 0;
 
-/** WAV PCM 16 bits mono com um tom de 220 Hz */
-function wav(seconds: number, rate = 16000): Uint8Array {
+/** WAV PCM 16 bits mono com um tom de 220 Hz (amplitude 8000 de 32768 por padrão; 0 = silêncio) */
+function wav(seconds: number, rate = 16000, amplitude = 8000): Uint8Array {
   const n = Math.round(seconds * rate);
   const b = Buffer.alloc(44 + n * 2);
   b.write('RIFF', 0);
@@ -27,7 +27,7 @@ function wav(seconds: number, rate = 16000): Uint8Array {
   b.writeUInt16LE(16, 34);
   b.write('data', 36);
   b.writeUInt32LE(n * 2, 40);
-  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 220 * i) / rate) * 8000), 44 + i * 2);
+  for (let i = 0; i < n; i++) b.writeInt16LE(Math.round(Math.sin((2 * Math.PI * 220 * i) / rate) * amplitude), 44 + i * 2);
   return new Uint8Array(b);
 }
 
@@ -60,6 +60,31 @@ function png(width: number, height: number): Uint8Array {
 
 const leftovers = () => readdirSync(tmpdir()).filter((f) => f.startsWith('lms-probe-')).length;
 
+describe('nível do PCM em blocos', () => {
+  it('amostra partida entre dois blocos é juntada', () => {
+    const pcm = Buffer.alloc(8);
+    [1000, -16384, 32767, -32768].forEach((v, i) => pcm.writeInt16LE(v, i * 2));
+    const whole = pcmLevels();
+    whole.push(pcm);
+    const split = pcmLevels();
+    split.push(pcm.subarray(0, 3));
+    split.push(pcm.subarray(3, 4));
+    split.push(pcm.subarray(4, 4));
+    split.push(pcm.subarray(4, 7));
+    split.push(pcm.subarray(7));
+    expect(split.result()).toEqual(whole.result());
+    expect(whole.result().samples).toBe(4);
+    expect(whole.result().peakDb).toBeCloseTo(0, 5);
+  });
+
+  it('sem amostras: null; só zeros: o piso de -120 dB', () => {
+    expect(pcmLevels().result()).toMatchObject({ rmsDb: null, peakDb: null });
+    const zeros = pcmLevels();
+    zeros.push(Buffer.alloc(100));
+    expect(zeros.result()).toMatchObject({ rmsDb: -120, peakDb: -120 });
+  });
+});
+
 describe.skipIf(!hasFfmpeg)('medidor com ffmpeg', () => {
   it('mede a duração do áudio decodificando (12 s de WAV)', async () => {
     const before = leftovers();
@@ -76,6 +101,26 @@ describe.skipIf(!hasFfmpeg)('medidor com ffmpeg', () => {
     const p = await ffmpegProber.audio(wav(40, 8000), 'wav', 20);
     expect(p.seconds).toBeGreaterThan(20);
     expect(p.seconds).toBeLessThanOrEqual(25.1);
+  });
+
+  it('mede o volume: tom de amplitude conhecida dá RMS e pico perto do esperado', async () => {
+    // seno de amplitude A: pico = A/32768 e RMS = A/(32768·√2); 16384 → pico ≈ -6,0 dBFS e RMS ≈ -9,0 dBFS
+    const p = await ffmpegProber.audio(wav(3, 8000, 16384), 'wav', 120);
+    expect(p.peakDb!).toBeGreaterThan(-6.5);
+    expect(p.peakDb!).toBeLessThan(-5.5);
+    expect(p.rmsDb!).toBeGreaterThan(-9.6);
+    expect(p.rmsDb!).toBeLessThan(-8.4);
+    // amplitude 8000 (o padrão): RMS ≈ -15,3 dBFS
+    const q = await ffmpegProber.audio(wav(3, 16000), 'wav', 120);
+    expect(q.rmsDb!).toBeGreaterThan(-16);
+    expect(q.rmsDb!).toBeLessThan(-14.5);
+  });
+
+  it('silêncio dá RMS muito baixo', async () => {
+    const p = await ffmpegProber.audio(wav(3, 8000, 0), 'wav', 120);
+    expect(p.hasAudio).toBe(true);
+    expect(p.rmsDb!).toBeLessThan(-90);
+    expect(p.peakDb!).toBeLessThan(-90);
   });
 
   it('bytes que não são áudio: sem áudio, duração zero', async () => {

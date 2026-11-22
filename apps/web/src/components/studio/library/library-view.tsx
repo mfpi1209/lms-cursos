@@ -157,9 +157,14 @@ function TemplateBody({ item, byKey }: { item: LibraryItem; byKey: Map<string, L
             <p>
               <span className="font-medium">{d.name}</span> · {d.role}
               <br />
-              <span className="text-fg-muted">Pronome: {PRESENTER_PRONOUN_LABELS[d.pronoun]} · Voz: {d.voice.voiceName ?? d.voice.voiceId}</span>
+              <span className="text-fg-muted">Pronome: {PRESENTER_PRONOUN_LABELS[d.pronoun]} · Voz: {d.voice.voiceName ?? d.voice.voiceId}{d.realPerson ? ' (clonada)' : ''}</span>
             </p>
           </div>
+          {d.realPerson && (
+            <p className="rounded-lg bg-paid-soft px-3 py-2 text-xs">
+              Pessoa real, com autorização registrada. Avatar e voz gerados por IA: os vídeos levam o aviso de apresentador gerado por IA. Para apagar, use a página de apresentadores reais.
+            </p>
+          )}
           {d.cameraKits.map((k) => (
             <div key={k.studioKey}>
               <p className="text-xs font-medium uppercase tracking-wide text-fg-faint">{byKey.get(k.studioKey)?.name ?? k.studioKey}</p>

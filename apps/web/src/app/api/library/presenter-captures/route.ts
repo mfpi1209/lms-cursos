@@ -25,7 +25,7 @@ export async function POST(req: Request) {
   try {
     const viewer = await requireEditor();
     const declared = Number(req.headers.get('content-length') ?? 0);
-    if (declared > CAPTURE_REQUEST_MAX_BYTES) throw new DomainError('VALIDATION', 'Envio grande demais. Cada foto pode ter até 5 MB e a voz até 10 MB.');
+    if (declared > CAPTURE_REQUEST_MAX_BYTES) throw new DomainError('VALIDATION', 'Envio grande demais. Cada foto pode ter até 5 MB e cada gravação de voz até 10 MB.');
     const form = await req.formData().catch(() => null);
     if (!form) throw new DomainError('VALIDATION', 'Envie as fotos e a voz num formulário (multipart).');
     const upload = await readCaptureForm(form);

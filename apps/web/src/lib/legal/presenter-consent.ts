@@ -20,3 +20,10 @@ export const PRESENTER_CONSENT_TERM = {
 
 /** Texto exato sobre o qual o sha256 é calculado (parágrafos separados por linha em branco). */
 export const presenterConsentText = (): string => PRESENTER_CONSENT_TERM.paragraphs.join('\n\n');
+
+/**
+ * Versões do termo cujo texto autoriza enviar as fotos e a voz a fornecedores de avatar e de voz (o terceiro
+ * parágrafo). A geração no HeyGen e no ElevenLabs só começa para capturas aceitas sobre uma destas versões: um termo
+ * futuro que não fale de fornecedor não entra aqui.
+ */
+export const PROVIDER_SHARING_TERM_VERSIONS: readonly string[] = [PRESENTER_CONSENT_TERM.version];

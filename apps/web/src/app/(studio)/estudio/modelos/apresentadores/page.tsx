@@ -25,7 +25,7 @@ export default async function RealPresentersPage() {
         <div className="max-w-3xl space-y-3">
           <LibraryCrumbs trail={[{ label: 'Cursos', href: '/estudio' }, { label: 'Modelos', href: LIBRARY_BASE }, { label: 'Apresentadores reais' }]} />
           <h1 className="text-3xl sm:text-4xl">Apresentadores reais</h1>
-          <p className="text-fg-muted">Pessoas reais que autorizaram o uso do rosto e da voz. Aqui ficam guardadas as fotos, a gravação e a autorização; gerar o avatar e a voz é o passo seguinte.</p>
+          <p className="text-fg-muted">Pessoas reais que autorizaram o uso do rosto e da voz. Aqui ficam guardadas as fotos, a gravação e a autorização. O avatar e a voz são gerados na página de cada apresentador, com orçamento antes.</p>
         </div>
         {canEdit && (
           <Link href={NEW_REAL_PRESENTER_PATH} className={cn(buttonVariants())} data-testid="presenter-capture-open">Novo apresentador real</Link>

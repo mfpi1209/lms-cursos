@@ -3,7 +3,8 @@ import { eq } from 'drizzle-orm';
 import { resetDatabase } from './setup';
 import { DomainError, newId, schema as s, type Database } from '../src';
 import { findAssetsBySha256, listAssets } from '../src/repositories/media';
-import { assertCaptureInput, captureFiles, createCapture, deleteCapture, getCapture, listCaptures, newCaptureId, type CreateCaptureInput } from '../src/repositories/presenter-captures';
+import { assertCaptureInput, captureFiles, clearGeneration, createCapture, deleteCapture, getCapture, getCaptureWithAssets, listCaptures, newCaptureId, saveGeneration, type CreateCaptureInput } from '../src/repositories/presenter-captures';
+import { getTemplate, upsertTemplate } from '../src/repositories/library';
 import type { SeedResult } from '../src/seed/seed';
 
 /*
@@ -28,10 +29,17 @@ function input(over: Partial<CreateCaptureInput> = {}, photoCount = 5): CreateCa
     registeredBy: authorId,
     name: 'Nanda',
     photos: POSES.slice(0, photoCount).map((pose, i) => ({ pose, mimeType: 'image/jpeg', sizeBytes: 1000 + i, storageProvider: 'local', storageKey: `${seeded.workspaceId}/presenter-captures/${id}/foto-${i + 1}-${pose}.jpg`, sha256: SHA(String(i + 1)), originalName: `IMG_${i}.jpg` })),
-    voice: { mimeType: 'audio/webm', sizeBytes: 5000, storageProvider: 'local', storageKey: `${seeded.workspaceId}/presenter-captures/${id}/voz.webm`, sha256: SHA('a'), durationSeconds: 42.5 },
+    voices: [{ take: 'opening', mimeType: 'audio/webm', sizeBytes: 5000, storageProvider: 'local', storageKey: `${seeded.workspaceId}/presenter-captures/${id}/voz-1-opening.webm`, sha256: SHA('a'), durationSeconds: 42.5 }],
     consent: { accepted: true, name: 'Fernanda Souza Lima', mode: 'on_behalf', termVersion: '2026-11-22-rascunho-1', termSha256: SHA('b') },
     ...over,
   };
+}
+
+const TAKES = ['opening', 'explaining', 'asking'] as const;
+
+/** `n` gravações de voz (uma por tipo, na ordem), com as durações dadas */
+function voices(id: string, durations: number[]): CreateCaptureInput['voices'] {
+  return durations.map((durationSeconds, i) => ({ take: TAKES[i % 3]!, mimeType: 'audio/webm', sizeBytes: 5000 + i, storageProvider: 'local', storageKey: `${seeded.workspaceId}/presenter-captures/${id}/voz-${i + 1}-${TAKES[i % 3]}.webm`, sha256: SHA(String.fromCharCode(97 + i)), durationSeconds }));
 }
 
 const counts = async () => ({
@@ -75,6 +83,7 @@ describe('autorização', () => {
   it('exige o nome de quem autoriza, o modo e a versão do termo', async () => {
     const base = input();
     await rejects(() => assertCaptureInput({ ...base, consent: { ...base.consent, name: 'Ana' } }), 'VALIDATION', /nome completo/);
+    await rejects(() => assertCaptureInput({ ...base, consent: { ...base.consent, name: 'Marcelo' } }), 'VALIDATION', /nome e sobrenome/);
     await rejects(() => assertCaptureInput({ ...base, consent: { ...base.consent, mode: 'outro' as never } }), 'VALIDATION');
     await rejects(() => assertCaptureInput({ ...base, consent: { ...base.consent, termVersion: ' ' } }), 'VALIDATION', /termo/);
     await rejects(() => assertCaptureInput({ ...base, consent: { ...base.consent, termSha256: 'abc' } }), 'VALIDATION', /termo/);
@@ -94,14 +103,34 @@ describe('limites', () => {
     expect(() => assertCaptureInput(input({}, 6))).not.toThrow();
   });
 
-  it('voz de 10 s a 2 min, e só áudio', async () => {
+  it('cada gravação de voz de 10 s a 2 min, e só áudio', async () => {
     const base = input();
-    await rejects(() => assertCaptureInput({ ...base, voice: { ...base.voice, durationSeconds: 9.9 } }), 'VALIDATION', /10 segundos/);
-    await rejects(() => assertCaptureInput({ ...base, voice: { ...base.voice, durationSeconds: 120.1 } }), 'VALIDATION', /2 minutos/);
-    await rejects(() => assertCaptureInput({ ...base, voice: { ...base.voice, durationSeconds: Number.NaN } }), 'VALIDATION');
-    await rejects(() => assertCaptureInput({ ...base, voice: { ...base.voice, mimeType: 'video/mp4' } }), 'VALIDATION', /áudio/);
-    expect(() => assertCaptureInput({ ...base, voice: { ...base.voice, durationSeconds: 10 } })).not.toThrow();
-    expect(() => assertCaptureInput({ ...base, voice: { ...base.voice, durationSeconds: 120 } })).not.toThrow();
+    const v = base.voices[0]!;
+    const one = (over: Partial<typeof v>) => ({ ...base, voices: [{ ...v, ...over }] });
+    await rejects(() => assertCaptureInput(one({ durationSeconds: 9.9 })), 'VALIDATION', /10 segundos/);
+    await rejects(() => assertCaptureInput(one({ durationSeconds: 120.1 })), 'VALIDATION', /2 minutos/);
+    await rejects(() => assertCaptureInput(one({ durationSeconds: Number.NaN })), 'VALIDATION');
+    await rejects(() => assertCaptureInput(one({ mimeType: 'video/mp4' })), 'VALIDATION', /áudio/);
+    expect(() => assertCaptureInput(one({ durationSeconds: 10 }))).not.toThrow();
+    expect(() => assertCaptureInput(one({ durationSeconds: 120 }))).not.toThrow();
+    // a regra vale para cada uma, não só para a primeira
+    await rejects(() => assertCaptureInput({ ...base, voices: voices(base.id, [60, 9]) }), 'VALIDATION', /10 segundos/);
+    await rejects(() => assertCaptureInput({ ...base, voices: voices(base.id, [30, 30, 121]) }), 'VALIDATION', /2 minutos/);
+  });
+
+  it('de 1 a 3 gravações, cada tipo uma vez, somando até 3 min', async () => {
+    const base = input();
+    for (const n of [1, 2, 3]) expect(() => assertCaptureInput({ ...base, voices: voices(base.id, Array(n).fill(40)) })).not.toThrow();
+    await rejects(() => assertCaptureInput({ ...base, voices: [] }), 'VALIDATION', /1 a 3 gravações/);
+    await rejects(() => assertCaptureInput({ ...base, voices: voices(base.id, [20, 20, 20, 20]) }), 'VALIDATION', /1 a 3 gravações/);
+    const dup = voices(base.id, [30, 30]);
+    dup[1]!.take = 'opening';
+    await rejects(() => assertCaptureInput({ ...base, voices: dup }), 'VALIDATION', /uma vez/);
+    const unknown = voices(base.id, [30]);
+    unknown[0]!.take = 'singing' as never;
+    await rejects(() => assertCaptureInput({ ...base, voices: unknown }), 'VALIDATION', /desconhecida/);
+    expect(() => assertCaptureInput({ ...base, voices: voices(base.id, [60, 60, 60]) })).not.toThrow();
+    await rejects(() => assertCaptureInput({ ...base, voices: voices(base.id, [60, 60, 60.5]) }), 'VALIDATION', /3 minutos/);
   });
 });
 
@@ -115,6 +144,7 @@ describe('gravar, listar e excluir', () => {
     captureId = c.id;
     expect(c).toMatchObject({ name: 'Nanda', status: 'awaiting_generation', voiceDurationSeconds: 42.5, consentName: 'Fernanda Souza Lima', consentMode: 'on_behalf', consentAt: at.toISOString(), consentTermVersion: '2026-11-22-rascunho-1', registeredBy: authorId, registeredByName: 'Bruno Autor' });
     expect(c.photos.map((p) => p.pose)).toEqual(['front', 'three_quarter', 'profile_left', 'profile_right', 'up']);
+    expect(c.voiceTakes).toEqual([{ assetId: c.voiceAssetId, take: 'opening', durationSeconds: 42.5 }]);
 
     const [row] = await db.select().from(s.presenterCaptures).where(eq(s.presenterCaptures.id, c.id));
     expect(row!.consentTermSha256).toBe(SHA('b'));
@@ -126,7 +156,7 @@ describe('gravar, listar e excluir', () => {
     expect(mine).toHaveLength(6);
     expect(mine.filter((a) => a.kind === 'image' && a.metadata!.presenterCapture!.role === 'photo')).toHaveLength(5);
     const voice = mine.find((a) => a.kind === 'audio')!;
-    expect(voice.metadata!.presenterCapture).toEqual({ captureId: c.id, role: 'voice' });
+    expect(voice.metadata!.presenterCapture).toEqual({ captureId: c.id, role: 'voice', take: 'opening' });
     expect(voice.durationSeconds).toBe(42.5);
 
     // auditoria sem o nome da pessoa
@@ -156,12 +186,78 @@ describe('gravar, listar e excluir', () => {
     expect((await listCaptures(db, seeded.workspaceId)).map((c) => c.id)).toEqual([captureId]);
   });
 
-  it('com avatar ou voz já criados em fornecedor, a exclusão é recusada antes de qualquer arquivo ser apagado', async () => {
-    await db.update(s.presenterCaptures).set({ generation: { elevenlabs: { voiceId: 'voz_clonada' } } }).where(eq(s.presenterCaptures.id, captureId));
+  const generation = (over: Partial<s.PresenterCaptureGeneration> = {}): s.PresenterCaptureGeneration => ({
+    approvedBy: authorId,
+    approvedAt: '2026-11-22T15:00:00.000Z',
+    simulated: false,
+    studioKey: 'estudio-jovem-8',
+    role: 'Sua orientadora',
+    pronoun: 'she',
+    presenterKey: 'real-nanda-test',
+    kitKey: 'estudio8-real-nanda-test',
+    photoAssetId: 'ast_x',
+    heygen: { cameras: [] },
+    notes: [],
+    ...over,
+  });
+  const publish = async () => {
+    await upsertTemplate(db, { workspaceId: seeded.workspaceId, createdBy: authorId, template: { kind: 'presenter', key: 'real-nanda-test', name: 'Nanda · Sua orientadora', data: { name: 'Nanda', role: 'Sua orientadora', pronoun: 'she', voice: { provider: 'elevenlabs', voiceId: 'voz_clonada' }, realPerson: { captureId } } } });
+    await upsertTemplate(db, { workspaceId: seeded.workspaceId, createdBy: authorId, template: { kind: 'kit', key: 'estudio8-real-nanda-test', name: 'Estúdio 8 · Nanda', data: { studioKey: 'estudio-jovem-8', presenterKey: 'real-nanda-test' } } });
+    // um instrutor fictício e o kit dele, que não podem ser tocados
+    await upsertTemplate(db, { workspaceId: seeded.workspaceId, createdBy: authorId, template: { kind: 'presenter', key: 'instrutor-ficticio-test', name: 'Fictício', data: { name: 'Fictício', role: 'Seu orientador', pronoun: 'he', voice: { provider: 'elevenlabs', voiceId: 'voz_catalogo' } } } });
+    await upsertTemplate(db, { workspaceId: seeded.workspaceId, createdBy: authorId, template: { kind: 'kit', key: 'estudio8-ficticio-test', name: 'Estúdio 8 · Fictício', data: { studioKey: 'estudio-jovem-8', presenterKey: 'instrutor-ficticio-test' } } });
+  };
+
+  it('a geração aprovada grava o andamento e a auditoria da aprovação (sem nome)', async () => {
+    const withAssets = await getCaptureWithAssets(db, seeded.workspaceId, captureId);
+    expect(withAssets!.photos).toHaveLength(5);
+    expect(withAssets!.photos[0]).toMatchObject({ pose: 'front', mimeType: 'image/jpeg', sha256: SHA('1') });
+    expect(withAssets!.voices).toHaveLength(1);
+    expect(withAssets!.voices[0]).toMatchObject({ take: 'opening', durationSeconds: 42.5, mimeType: 'audio/webm', sha256: SHA('a') });
+    expect(await getCaptureWithAssets(db, otherWorkspaceId, captureId)).toBeNull();
+
+    await saveGeneration(db, { workspaceId: seeded.workspaceId, captureId, status: 'generating', generation: generation(), expectedStatus: 'awaiting_generation', audit: { actorId: authorId, action: 'presenter_capture.generate', data: { simulado: false, visuais: 4 } } });
+    const c = await getCapture(db, seeded.workspaceId, captureId);
+    expect(c).toMatchObject({ status: 'generating', generation: { presenterKey: 'real-nanda-test', simulated: false } });
+    // aprovar de novo a partir de um estado que já mudou é recusado
+    await rejects(saveGeneration(db, { workspaceId: seeded.workspaceId, captureId, status: 'generating', generation: generation(), expectedStatus: 'awaiting_generation' }), 'CONFLICT');
+    await rejects(saveGeneration(db, { workspaceId: otherWorkspaceId, captureId, status: 'generating', generation: generation() }), 'NOT_FOUND');
+    const audit = await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, captureId));
+    const approval = audit.find((a) => a.action === 'presenter_capture.generate');
+    expect(approval?.actorId).toBe(authorId);
+    expect(JSON.stringify(approval?.data)).not.toMatch(/Fernanda|Nanda/);
+  });
+
+  it('com avatar ou voz num fornecedor, a exclusão é recusada antes de qualquer arquivo ser apagado', async () => {
+    await saveGeneration(db, { workspaceId: seeded.workspaceId, captureId, status: 'ready', generation: generation({ heygen: { groupId: 'grp_1', cameras: [] }, elevenlabs: { voiceId: 'voz_clonada', voiceName: 'Nanda' }, published: true }) });
+    await publish();
     await rejects(captureFiles(db, seeded.workspaceId, captureId), 'CONFLICT', /fornecedor/);
     await rejects(deleteCapture(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId }), 'CONFLICT', /fornecedor/);
     expect(await getCapture(db, seeded.workspaceId, captureId)).not.toBeNull();
-    await db.update(s.presenterCaptures).set({ generation: null }).where(eq(s.presenterCaptures.id, captureId));
+    expect(await getTemplate(db, seeded.workspaceId, 'real-nanda-test')).not.toBeNull();
+  });
+
+  it('depois de apagar no fornecedor: instrutor e kit saem da biblioteca e a captura volta a aguardar geração', async () => {
+    await rejects(clearGeneration(db, { workspaceId: otherWorkspaceId, captureId, actorId: authorId, providers: { heygen: true, elevenlabs: true } }), 'NOT_FOUND');
+    expect(await clearGeneration(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId, providers: { heygen: true, elevenlabs: true } })).toEqual({ deletedTemplates: 2 });
+    expect(await getTemplate(db, seeded.workspaceId, 'real-nanda-test')).toBeNull();
+    expect(await getTemplate(db, seeded.workspaceId, 'estudio8-real-nanda-test')).toBeNull();
+    expect(await getCapture(db, seeded.workspaceId, captureId)).toMatchObject({ status: 'awaiting_generation', generation: null });
+    // os modelos de outros instrutores continuam lá
+    expect(await getTemplate(db, seeded.workspaceId, 'instrutor-ficticio-test')).not.toBeNull();
+    expect(await getTemplate(db, seeded.workspaceId, 'estudio8-ficticio-test')).not.toBeNull();
+  });
+
+  it('geração simulada não trava a exclusão, e os modelos criados dela saem junto', async () => {
+    const simId = newCaptureId();
+    await createCapture(db, input({ id: simId, name: 'Simulada', photos: input({ id: simId }).photos.map((p, i) => ({ ...p, sha256: SHA(String.fromCharCode(99 + i)) })) }));
+    await saveGeneration(db, { workspaceId: seeded.workspaceId, captureId: simId, status: 'ready', generation: generation({ simulated: true, presenterKey: 'real-simulada-test', kitKey: 'estudio8-real-simulada-test', heygen: { groupId: 'sim_group_1', cameras: [] }, elevenlabs: { voiceId: 'sim_voice_1', voiceName: 'Simulada' }, published: true }) });
+    await upsertTemplate(db, { workspaceId: seeded.workspaceId, createdBy: authorId, template: { kind: 'presenter', key: 'real-simulada-test', name: 'Simulada', data: { name: 'Simulada', role: 'Sua orientadora', pronoun: 'she', voice: { provider: 'elevenlabs', voiceId: 'sim_voice_1' }, realPerson: { captureId: simId } } } });
+    await upsertTemplate(db, { workspaceId: seeded.workspaceId, createdBy: authorId, template: { kind: 'kit', key: 'estudio8-real-simulada-test', name: 'Estúdio 8 · Simulada', data: { studioKey: 'estudio-jovem-8', presenterKey: 'real-simulada-test' } } });
+    expect(await captureFiles(db, seeded.workspaceId, simId)).toHaveLength(6);
+    await deleteCapture(db, { workspaceId: seeded.workspaceId, captureId: simId, actorId: authorId });
+    expect(await getTemplate(db, seeded.workspaceId, 'real-simulada-test')).toBeNull();
+    expect(await getTemplate(db, seeded.workspaceId, 'estudio8-real-simulada-test')).toBeNull();
   });
 
   it('excluir devolve os arquivos a apagar, some com a captura, a autorização e os assets, e deixa a auditoria sem nome', async () => {
@@ -176,12 +272,61 @@ describe('gravar, listar e excluir', () => {
     expect(left.some((a) => a.metadata?.presenterCapture)).toBe(false);
 
     const audits = await db.select().from(s.auditLogs).where(eq(s.auditLogs.entityId, captureId));
-    expect(audits.map((a) => a.action).sort()).toEqual(['presenter_capture.create', 'presenter_capture.delete']);
+    expect(audits.map((a) => a.action).sort()).toEqual(['presenter_capture.create', 'presenter_capture.delete', 'presenter_capture.generate', 'presenter_capture.generation_delete']);
     const del = audits.find((a) => a.action === 'presenter_capture.delete')!;
     expect(del.actorId).toBe(adminId);
     expect(del.data).toMatchObject({ arquivos: 6, termo: '2026-11-22-rascunho-1' });
     expect(JSON.stringify(audits.map((a) => a.data))).not.toMatch(/Fernanda|Nanda/);
 
     await rejects(deleteCapture(db, { workspaceId: seeded.workspaceId, captureId, actorId: adminId }), 'NOT_FOUND');
+  });
+});
+
+describe('três gravações de voz', () => {
+  let captureId: string;
+
+  it('grava as três na ordem, com a soma em voiceDurationSeconds', async () => {
+    captureId = newCaptureId();
+    const c = await createCapture(db, input({ id: captureId, name: 'Trio', voices: voices(captureId, [35.2, 41.3, 28.6]) }, 3));
+    expect(c.voiceTakes.map((v) => [v.take, v.durationSeconds])).toEqual([['opening', 35.2], ['explaining', 41.3], ['asking', 28.6]]);
+    expect(c.voiceDurationSeconds).toBeCloseTo(105.1, 5);
+    expect(c.voiceAssetId).toBe(c.voiceTakes[0]!.assetId);
+    expect((await listCaptures(db, seeded.workspaceId)).find((x) => x.id === captureId)!.voiceTakes).toHaveLength(3);
+
+    const audio = (await db.select().from(s.assets).where(eq(s.assets.workspaceId, seeded.workspaceId))).filter((a) => a.metadata?.presenterCapture?.captureId === captureId && a.kind === 'audio');
+    expect(audio.map((a) => a.metadata!.presenterCapture).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))).toEqual(
+      ['asking', 'explaining', 'opening'].map((take) => ({ captureId, role: 'voice', take })),
+    );
+
+    const withAssets = await getCaptureWithAssets(db, seeded.workspaceId, captureId);
+    expect(withAssets!.voices.map((v) => [v.take, v.durationSeconds, v.storageKey.split('/').pop()])).toEqual([
+      ['opening', 35.2, 'voz-1-opening.webm'],
+      ['explaining', 41.3, 'voz-2-explaining.webm'],
+      ['asking', 28.6, 'voz-3-asking.webm'],
+    ]);
+  });
+
+  it('excluir apaga os assets de todas as gravações', async () => {
+    const files = await captureFiles(db, seeded.workspaceId, captureId);
+    expect(files).toHaveLength(6);
+    expect(files.filter((f) => /\/voz-\d-/.test(f.storageKey))).toHaveLength(3);
+    expect(await deleteCapture(db, { workspaceId: seeded.workspaceId, captureId, actorId: authorId })).toEqual({ deletedAssets: 6 });
+    const left = await db.select().from(s.assets).where(eq(s.assets.workspaceId, seeded.workspaceId));
+    expect(left.some((a) => a.metadata?.presenterCapture?.captureId === captureId)).toBe(false);
+  });
+
+  it('captura antiga (voice_takes nulo) é lida como uma gravação de abertura', async () => {
+    const oldId = newCaptureId();
+    const c = await createCapture(db, input({ id: oldId, name: 'Antiga', voices: voices(oldId, [37]) }, 3));
+    await db.update(s.presenterCaptures).set({ voiceTakes: null }).where(eq(s.presenterCaptures.id, oldId));
+    const read = await getCapture(db, seeded.workspaceId, oldId);
+    expect(read!.voiceTakes).toEqual([{ assetId: c.voiceAssetId, take: 'opening', durationSeconds: 37 }]);
+    expect(read!.voiceDurationSeconds).toBe(37);
+    const withAssets = await getCaptureWithAssets(db, seeded.workspaceId, oldId);
+    expect(withAssets!.voices).toHaveLength(1);
+    expect(withAssets!.voices[0]).toMatchObject({ id: c.voiceAssetId, take: 'opening', durationSeconds: 37 });
+    // a exclusão também acha a voz pela coluna antiga
+    expect(await captureFiles(db, seeded.workspaceId, oldId)).toHaveLength(4);
+    expect(await deleteCapture(db, { workspaceId: seeded.workspaceId, captureId: oldId, actorId: authorId })).toEqual({ deletedAssets: 4 });
   });
 });

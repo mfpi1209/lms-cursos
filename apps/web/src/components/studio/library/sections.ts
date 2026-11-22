@@ -15,6 +15,8 @@ export const LIBRARY_BASE = '/estudio/modelos';
 /** apresentadores reais (fotos e voz de uma pessoa que autorizou): não são modelos da biblioteca, têm tabela própria */
 export const REAL_PRESENTERS_PATH = `${LIBRARY_BASE}/apresentadores`;
 export const NEW_REAL_PRESENTER_PATH = `${REAL_PRESENTERS_PATH}/novo`;
+/** página de um apresentador real: gerar o avatar e a voz, acompanhar e apagar o que foi gerado */
+export const realPresenterPath = (captureId: string) => `${REAL_PRESENTERS_PATH}/${captureId}`;
 export const NEW_INSTRUCTOR_PATH = `${LIBRARY_BASE}/instrutores/novo`;
 
 /** Ordem das seções no índice. */

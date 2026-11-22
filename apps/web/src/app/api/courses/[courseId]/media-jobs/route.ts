@@ -69,7 +69,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ courseId: stri
     if (!draft) throw new DomainError('NOT_FOUND', 'Rascunho não encontrado');
     if (body.backgroundAssetId) {
       const bg = await media.getAsset(db, body.backgroundAssetId);
-      if (!bg || bg.workspaceId !== viewer.workspace.id || bg.kind !== 'image') throw new DomainError('VALIDATION', 'Imagem de fundo inválida');
+      // foto de captura de apresentador real nunca serve de fundo: só sai da plataforma pela geração aprovada do avatar
+      if (!bg || bg.workspaceId !== viewer.workspace.id || bg.kind !== 'image' || bg.metadata?.presenterCapture) throw new DomainError('VALIDATION', 'Imagem de fundo inválida');
     }
     const cfg = getMediaConfig();
     const scene = resolveSceneProduction(draft.document, body, cfg);

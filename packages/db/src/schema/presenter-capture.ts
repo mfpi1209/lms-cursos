@@ -11,8 +11,8 @@ export const PRESENTER_CAPTURE_POSES = ['front', 'three_quarter', 'profile_left'
 export type PresenterCapturePose = (typeof PRESENTER_CAPTURE_POSES)[number];
 
 /**
- * `awaiting_generation` é o único estado gravado neste incremento (só captura). Os outros existem para o passo
- * seguinte (avatar no HeyGen + voz clonada no ElevenLabs), que ainda não foi implementado.
+ * `awaiting_generation` = só captura. `generating`, `ready` e `failed` acompanham a geração aprovada do avatar
+ * (HeyGen) e da voz clonada (ElevenLabs), guardada em `generation`.
  */
 export const PRESENTER_CAPTURE_STATUSES = ['awaiting_generation', 'generating', 'ready', 'failed'] as const;
 export type PresenterCaptureStatus = (typeof PRESENTER_CAPTURE_STATUSES)[number];
@@ -21,12 +21,32 @@ export type PresenterCaptureStatus = (typeof PRESENTER_CAPTURE_STATUSES)[number]
 export const PRESENTER_CONSENT_MODES = ['self', 'on_behalf'] as const;
 export type PresenterConsentMode = (typeof PRESENTER_CONSENT_MODES)[number];
 
+/**
+ * Gravações da voz. São até três, todas no MESMO tom (o dos vídeos), cada uma com um tipo de frase: abertura,
+ * explicação e perguntas com fecho. O ElevenLabs recomenda de 1 a 2 minutos de áudio somados, no mesmo estilo; o
+ * número de arquivos não importa, e mais de 3 minutos não melhora (documentação consultada em 2026-11-22).
+ */
+export const PRESENTER_VOICE_TAKES = ['opening', 'explaining', 'asking'] as const;
+export type PresenterVoiceTake = (typeof PRESENTER_VOICE_TAKES)[number];
+
+export interface PresenterCaptureVoiceTake {
+  assetId: string;
+  take: PresenterVoiceTake;
+  durationSeconds: number;
+}
+
 /** Limites da captura, conferidos no servidor (rota) e de novo no repositório. */
 export const PRESENTER_CAPTURE_LIMITS = {
   photosMin: 3,
   photosMax: 6,
+  /** cada gravação de voz: de 10 s a 2 min */
   voiceMinSeconds: 10,
   voiceMaxSeconds: 120,
+  /** de 1 a 3 gravações, somando no máximo 3 min */
+  voiceTakesMax: 3,
+  voiceTotalMaxSeconds: 180,
+  /** soma recomendada para a voz clonada sair natural (aviso na tela, não é regra) */
+  voiceIdealMinSeconds: 60,
   nameMax: 40,
   consentNameMin: 5,
   consentNameMax: 120,
@@ -37,19 +57,54 @@ export interface PresenterCapturePhoto {
   pose: PresenterCapturePose;
 }
 
+/** Visual no HeyGen (o avatar pela foto ou uma câmera do estúdio), no formato das câmeras do curso. */
+export interface PresenterCaptureLook {
+  id: string;
+  name: string;
+  lookId: string;
+  previewUrl?: string;
+  nativeFraming: 'medium';
+  angle: 'front' | 'left';
+  status: 'ready' | 'generating' | 'failed';
+  generationId?: string;
+  generationPrompt?: string;
+  sourceLookId?: string;
+  generationError?: string;
+  placement?: 'full_frame' | 'center';
+  zone?: 'left' | 'right' | 'center';
+}
+
 /**
- * Reservado para o passo seguinte (NÃO preenchido neste incremento): o que foi criado em cada fornecedor a partir
- * desta captura. Fica aqui porque apagar a captura terá de apagar também o avatar e a voz clonada lá fora.
+ * Geração do avatar (HeyGen) e da voz clonada (ElevenLabs) a partir desta captura. Só existe depois da aprovação da
+ * ação paga. Guarda o que foi criado em cada fornecedor: apagar a captura apaga também o personagem e a voz lá fora.
  */
 export interface PresenterCaptureGeneration {
-  heygen?: { avatarGroupId?: string; lookIds?: string[]; referenceAssetIds?: string[] };
-  elevenlabs?: { voiceId?: string };
-  /** modelo de instrutor criado na biblioteca (`library_templates.key`) */
-  presenterKey?: string;
-  simulated?: boolean;
-  approvedBy?: string;
-  approvedAt?: string;
+  /** quem aprovou a ação paga, e quando */
+  approvedBy: string;
+  approvedAt: string;
+  /** modo de demonstração: nada saiu do servidor (ids `sim_*`) */
+  simulated: boolean;
+  studioKey: string;
+  /** papel no letreiro e pronome, pedidos na aprovação */
+  role: string;
+  pronoun: 'she' | 'he' | 'they';
+  /** instrutor e kit criados na biblioteca ao terminar (`library_templates.key`) */
+  presenterKey: string;
+  kitKey: string;
+  /** foto enviada ao HeyGen (as outras ficam só na plataforma) */
+  photoAssetId: string;
+  heygen: { groupId?: string; base?: PresenterCaptureLook; cameras: PresenterCaptureLook[]; baseAttempt?: number };
+  elevenlabs?: { voiceId: string; voiceName: string; requiresVerification?: boolean };
+  /** o instrutor e o kit já estão na biblioteca */
+  published?: boolean;
   error?: string;
+  notes: string[];
+}
+
+/** Há personagem ou voz desta captura num fornecedor de verdade (simulação não conta). */
+export function captureHasProviderArtifacts(g: PresenterCaptureGeneration | null | undefined): boolean {
+  if (!g || g.simulated) return false;
+  return !!(g.heygen?.groupId || g.heygen?.base || g.heygen?.cameras?.length || g.elevenlabs?.voiceId);
 }
 
 /**
@@ -68,9 +123,12 @@ export const presenterCaptures = pgTable(
     status: text('status').$type<PresenterCaptureStatus>().notNull().default('awaiting_generation'),
     /** de 3 a 6 fotos, na ordem da tela */
     photos: jsonb('photos').$type<PresenterCapturePhoto[]>().notNull(),
+    /** primeira gravação de voz (as demais, quando há, estão em `voiceTakes`) */
     voiceAssetId: text('voice_asset_id').notNull().references(() => assets.id),
-    /** duração medida no servidor (10 s a 2 min) */
+    /** duração somada de todas as gravações, medida no servidor */
     voiceDurationSeconds: real('voice_duration_seconds').notNull(),
+    /** todas as gravações de voz, na ordem; null nas capturas de antes das três gravações (uma só, em `voiceAssetId`) */
+    voiceTakes: jsonb('voice_takes').$type<PresenterCaptureVoiceTake[]>(),
     /** nome completo de quem autorizou o uso do rosto e da voz */
     consentName: text('consent_name').notNull(),
     consentMode: text('consent_mode').$type<PresenterConsentMode>().notNull(),

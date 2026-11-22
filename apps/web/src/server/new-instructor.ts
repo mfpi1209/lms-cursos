@@ -39,11 +39,11 @@ function fail(code: 'VALIDATION' | 'CONFLICT' | 'NOT_FOUND', message: string): n
 }
 
 /** créditos de API do HeyGen → US$ (estimativa: 1 crédito ≈ 1 min de avatar) */
-function usdPerCredit(): number {
+export function usdPerCredit(): number {
   return mediaPriceTable().heygenUsdPerSecond * 60;
 }
 
-async function studioOf(db: DbOrTx, workspaceId: string, key: string) {
+export async function studioOf(db: DbOrTx, workspaceId: string, key: string) {
   const row = await library.getTemplate(db, workspaceId, key);
   if (!row || row.archivedAt || row.kind !== 'studio') fail('NOT_FOUND', `Estúdio "${key}" não está na biblioteca`);
   const data = parseTemplateData('studio', row.data);
@@ -68,7 +68,7 @@ export function instructorKeys(name: string, studioKey: string) {
 }
 
 /** Kit de onde vêm marca, direção, regras e alunos de teste: o mais recente do mesmo estúdio, senão qualquer um. */
-async function baseKitFor(db: DbOrTx, workspaceId: string, studioKey: string, excludeKey?: string) {
+export async function baseKitFor(db: DbOrTx, workspaceId: string, studioKey: string, excludeKey?: string) {
   const kits = (await library.listTemplates(db, workspaceId, { kind: 'kit' })).filter((k) => k.key !== excludeKey);
   const sorted = [...kits].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
   const same = sorted.find((k) => (k.data as { studioKey?: string }).studioKey === studioKey);

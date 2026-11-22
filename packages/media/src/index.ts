@@ -16,5 +16,6 @@ export * from './scene';
 export * from './sniff';
 export * from './heygen-looks';
 export * from './new-instructor';
+export * from './real-presenter';
 export * from './pricing';
 export * from './adjust';

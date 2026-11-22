@@ -165,9 +165,9 @@ o Claude e sem o Terminal. Ordem de entrega:
 | A17 | **Ajuste fino sem regravar** no estúdio: na cena com vídeo dirigido, "Ajuste fino (sem regravar, grátis)" — tirar trecho, tirar a primeira/última frase (corte por palavra, boca sincronizada), trocar o cartão "Pergunta a seguir"; na decisão, "Começar direto no conteúdo" tira a interjeição repetida da reação | Feito (31/10) | Job de mídia `input.kind = 'adjust'` (custo 0, só ffmpeg; roda em modo demo) via `POST /api/courses/:id/media-jobs/adjust`; estado acumulado em `media.adjust`; lógica em `apps/worker/src/adjust.ts` (scripts `ajuste-fino.ts`/`aparar-reacoes.ts` usam o mesmo módulo). Só no modo avançado do editor; falta no storyboard |
 | A18 | **Roteiro sem molde**: abertura do jeito de cada instrutor, sem explicar a plataforma; chamada = fato da situação + a mesma pergunta do bloco (`callFromSituation` quando o roteiro não traz); reações sem interjeição repetida | Feito (31/10) | Prompt do GPT e importador. Falta: QA acusar abertura repetida entre cursos e fato só no texto |
 
-## Apresentador real: captura (2026-11-22)
+## Apresentador real: captura e geração (2026-11-22)
 
-Para o podcast em vídeo dos cursos (`podcast-cursos/`): guardar fotos e voz de uma pessoa real que autorizou, na interface do estúdio. Só captura; a geração é o passo seguinte ([apresentador-real-proximo-passo.md](apresentador-real-proximo-passo.md)).
+Para o podcast em vídeo dos cursos (`podcast-cursos/`): guardar fotos e voz de uma pessoa real que autorizou e, com orçamento e aprovação, gerar o avatar e a voz clonada. O que falta e as dúvidas estão em [apresentador-real-proximo-passo.md](apresentador-real-proximo-passo.md).
 
 | Item | Estado | Notas |
 |---|---|---|
@@ -177,8 +177,11 @@ Para o podcast em vídeo dos cursos (`podcast-cursos/`): guardar fotos e voz de 
 | Acesso aos arquivos | Pronto | Só `admin` e `author`; fora da biblioteca de mídia e do reaproveitamento por sha256; sem cache. 3 testes na rota de assets |
 | Página "Apresentadores reais" (`/estudio/modelos/apresentadores`): lista com "aguardando geração" e exclusão | Pronto | Apaga arquivos, captura, autorização e assets; auditoria sem nome |
 | Modelos em páginas separadas | Pronto | `/estudio/modelos` virou índice (atalhos de criar + uma entrada por tipo, com quantidade); cada tipo tem a sua página (`/estudio/modelos/kits`, `instrutores`, `estudios`, `vozes`, `marca`, `direcao`, `alunos-de-teste`, `regras`); "Novo instrutor" saiu de dentro da lista para `/estudio/modelos/instrutores/novo`. Verificado no navegador em simulação |
-| Gerar avatar (HeyGen) e clonar voz (ElevenLabs) | Futuro | Não implementado; nenhum fornecedor é chamado. Depende de decisões jurídicas e dos termos dos fornecedores (`docs/legal/pendencias.md`, seção 14) |
-| Aviso "apresentadores gerados por IA" no vídeo | Futuro | Não existe ainda no pipeline nem no player |
+| Gerar avatar (HeyGen) e clonar voz (ElevenLabs) | Parcial | Implementado e testado com fornecedores simulados e `fetch` falso; **nunca rodou contra HeyGen/ElevenLabs de verdade**. Página `/estudio/modelos/apresentadores/<id>`: orçamento (o que sai da plataforma, custo estimado, teto de 24 h, autorização) → "Aprovar e gerar" → avatar pela foto (`POST /v3/avatars type=photo`) → 3 câmeras no estúdio → voz clonada (`POST /v1/voices/add`) → instrutor (marcado `realPerson`) + kit na biblioteca. Estado gravado na captura a cada passo; retomar não paga de novo. Testes: máquina de passos e adaptadores (`packages/media/test/real-presenter.test.ts`), servidor (`apps/web/src/server/presenter-generation.test.ts`) e repositório com Postgres (`packages/db/test/presenter-captures.test.ts`). Verificado no navegador em simulação |
+| Exclusão no fornecedor | Parcial | Excluir o apresentador apaga antes o personagem no HeyGen (`DELETE /v3/avatars/{grupo}`) e a voz no ElevenLabs (`DELETE /v1/voices/{id}`), depois o instrutor e o kit da biblioteca, os arquivos e os registros. "Apagar avatar e voz" faz só a primeira parte. Servidor em simulação recusa apagar geração real. Não testado contra os fornecedores |
+| Câmera guiada | Pronto | A tela mostra a pose de cada foto (nome, instrução, desenho e oval de enquadramento), com contagem de 3 s e "pular". Exercitada com câmera simulada; a câmera real só fora do painel de teste, que a bloqueia |
+| Voz em até três gravações guiadas | Pronto | Abertura, explicação, perguntas e fecho: cada uma com o texto e como falar, medidor de volume ao vivo, soma do tempo com a faixa ideal de 1 a 2 min (recomendação do ElevenLabs: mesmo tom em todas). Banco: coluna `voice_takes` (migration `0027_voz_em_gravacoes`, aditiva). Servidor: 10 s a 2 min cada, 3 min somadas, áudio quase mudo recusado. Exercitada com microfone simulado |
+| Aviso "apresentadores gerados por IA" no vídeo | Futuro | Não existe ainda no pipeline nem no player. **Bloqueia publicar vídeo com apresentador real** |
 | Termo de autorização | Parcial | Texto em rascunho, sem revisão jurídica |
 
 ## Bloqueios externos

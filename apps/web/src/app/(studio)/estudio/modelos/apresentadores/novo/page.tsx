@@ -17,7 +17,7 @@ export default async function NewRealPresenterPage() {
         <LibraryCrumbs trail={[{ label: 'Cursos', href: '/estudio' }, { label: 'Modelos', href: LIBRARY_BASE }, { label: 'Apresentadores reais', href: REAL_PRESENTERS_PATH }, { label: 'Novo' }]} />
         <h1 className="text-3xl sm:text-4xl">Novo apresentador real</h1>
         <p className="max-w-prose text-fg-muted">
-          Fotos do rosto e uma amostra de voz de uma pessoa que autorizou. Aqui só guardamos: nada é enviado a fornecedor nem cobrado. Gerar o avatar e a voz é o passo seguinte, com orçamento antes.
+          Fotos do rosto e uma amostra de voz de uma pessoa que autorizou. Aqui só guardamos: nada é enviado a fornecedor nem cobrado. Depois de salvar, o avatar e a voz são gerados na página do apresentador, com orçamento e aprovação antes.
         </p>
       </section>
       <PresenterCaptureCreate />
