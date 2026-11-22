@@ -329,7 +329,7 @@ Feito no código, fora do ar: o aluno marca "Gostei" ou "Não gostei" em cada v�
 **Para o advogado decidir** (todos `A CONFIRMAR`)
 
 1. **Base legal.** Proposta: legítimo interesse (art. 7, IX), como a linha 11, porque a marcação é opcional e serve para melhorar o curso. Confirmar, ou se precisa de aviso específico na política de privacidade (hoje ela não cita a opinião sobre vídeos).
-2. **Grupo mínimo.** Confirmar o 10 também para este caso. A linha fica ligada à conta (para a pessoa trocar ou desfazer a própria opinião); a equipe não tem tela que mostre quem reagiu, mas o banco tem.
+2. **Grupo mínimo. A CONFIRMAR, com decisão já tomada pelo dono do produto.** A primeira versão só mostrava números de uma cena com 10 ou mais opiniões, como a linha 11 do registro. Em 22/11/2026 o dono do produto pediu para ver sempre, a partir da primeira opinião (`OPINION_MIN_GROUP = 1` em `apps/web/src/components/studio/video-opinions/opinions-model.ts`). Risco: em turma pequena, a equipe pode deduzir de quem é a opinião, mesmo sem nome na tela. Avaliar se isso é compatível com a base legal proposta e com o que a política de privacidade diz ao aluno; se não for, subir o número de volta.
 3. **Retenção.** Proposta: enquanto a matrícula existir. Avaliar se a opinião deve ser anonimizada antes (por exemplo, ao concluir o curso), já que só o número agrupado interessa à equipe.
 
 ## Fontes

@@ -5,14 +5,14 @@ import { allLessons, richTextToPlain, type AnyNode, type CourseDocument } from '
  * (`videoReactions.courseReactionSummary`) com a versão publicada mais recente (títulos e cenas que ainda existem).
  * Puro e serializável: roda no servidor, o cartão só desenha e ordena.
  *
- * Privacidade (registro de operações, linha 11, e linha 23): todo número mostrado soma no mínimo
- * `OPINION_MIN_GROUP` pessoas. Uma cena com menos opiniões aparece como "poucas opiniões ainda", sem gostei,
- * não gostei nem aprovação, e fica FORA dos totais (assim os totais menos as linhas visíveis não revelam o voto
- * de quem está nas cenas escondidas). O mesmo vale para a linha das cenas que saíram do curso, contada por
- * pessoas diferentes. Nenhum nome ou id de quem reagiu chega aqui.
+ * Grupo mínimo: por decisão do dono do produto (22/11/2026), os números aparecem SEMPRE, a partir da primeira
+ * opinião (`OPINION_MIN_GROUP = 1`), como no YouTube. A primeira versão escondia cenas com menos de 10 opiniões,
+ * seguindo a regra de métricas agrupadas do registro de operações (linha 11). Consequência assumida: numa turma
+ * pequena, quem vê o painel pode deduzir de quem é a opinião. Continua valendo: nenhum nome ou id de quem reagiu
+ * chega aqui. Para voltar a esconder, basta subir este número; a lógica de "poucas opiniões" continua abaixo.
  */
 
-export const OPINION_MIN_GROUP = 10;
+export const OPINION_MIN_GROUP = 1;
 
 /** Contagens agrupadas, como saem do banco (ver `CourseReactionSummary` em `@lms/db`). */
 export interface ReactionSummaryInput {

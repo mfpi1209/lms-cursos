@@ -78,7 +78,7 @@ describe('opiniões sobre os vídeos (painel do estúdio)', () => {
     expect(r.totals).toEqual({ up: 13, down: 11, approval: 54 });
   });
 
-  it('grupo mínimo: cena com menos de 10 opiniões não mostra números e fica fora dos totais', () => {
+  it('grupo mínimo (quando configurado em 10): cena com menos opiniões não mostra números e fica fora dos totais', () => {
     const r = summarizeVideoOpinions(
       {
         scenes: [
@@ -89,6 +89,7 @@ describe('opiniões sobre os vídeos (painel do estúdio)', () => {
         removedReactors: 0,
       },
       doc,
+      10,
     );
     const few = r.rows.find((x) => x.nodeId === 'w1')!;
     expect(few).toMatchObject({ few: true, up: null, down: null, approval: null });
@@ -98,11 +99,19 @@ describe('opiniões sobre os vídeos (painel do estúdio)', () => {
     expect(r.totals).toEqual({ up: 8, down: 4, approval: 67 });
   });
 
-  it('menos de 10 pessoas no curso inteiro: sem totais', () => {
-    const r = summarizeVideoOpinions({ scenes: [{ lessonId: 'a1', nodeId: 'v1', sceneHash: 'h1', up: 2, down: 1 }], reactors: 3, removedReactors: 0 }, doc);
+  it('grupo mínimo (quando configurado em 10): menos pessoas no curso inteiro, sem totais', () => {
+    const r = summarizeVideoOpinions({ scenes: [{ lessonId: 'a1', nodeId: 'v1', sceneHash: 'h1', up: 2, down: 1 }], reactors: 3, removedReactors: 0 }, doc, 10);
     expect(r.totals).toBeNull();
     expect(r.empty).toBe(false);
     expect(r.rows[0]!.few).toBe(true);
+  });
+
+  it('padrão do produto: os números aparecem a partir da primeira opinião', () => {
+    const r = summarizeVideoOpinions({ scenes: [{ lessonId: 'a1', nodeId: 'v1', sceneHash: 'h1', up: 1, down: 0 }, { lessonId: 'a2', nodeId: 'w1', sceneHash: 'h3', up: 0, down: 1 }], reactors: 2, removedReactors: 0 }, doc);
+    expect(r.rows.every((x) => x.few === false)).toBe(true);
+    expect(r.rows.find((x) => x.nodeId === 'w1')).toMatchObject({ up: 0, down: 1, approval: 0 });
+    expect(r.totals).toEqual({ up: 1, down: 1, approval: 50 });
+    expect(r.fewScenes).toBe(0);
   });
 
   it('cenas que saíram do curso: uma linha à parte, que conta no total quando passa do mínimo', () => {
@@ -111,11 +120,11 @@ describe('opiniões sobre os vídeos (painel do estúdio)', () => {
       { lessonId: 'a1', nodeId: 'antiga', sceneHash: 'hx', up: 2, down: 5 },
       { lessonId: 'aula_removida', nodeId: 'c1', sceneHash: null, up: 4, down: 1 },
     ];
-    const visible = summarizeVideoOpinions({ scenes: [...base, ...gone], reactors: 20, removedReactors: 11 }, doc);
+    const visible = summarizeVideoOpinions({ scenes: [...base, ...gone], reactors: 20, removedReactors: 11 }, doc, 10);
     expect(visible.rows.map((x) => x.nodeId)).toEqual(['v1']);
     expect(visible.removed).toEqual({ up: 6, down: 6, approval: 50, few: false });
     expect(visible.totals).toEqual({ up: 16, down: 6, approval: 73 });
-    const hidden = summarizeVideoOpinions({ scenes: [...base, ...gone], reactors: 12, removedReactors: 4 }, doc);
+    const hidden = summarizeVideoOpinions({ scenes: [...base, ...gone], reactors: 12, removedReactors: 4 }, doc, 10);
     expect(hidden.removed).toEqual({ up: null, down: null, approval: null, few: true });
     expect(hidden.totals).toEqual({ up: 10, down: 0, approval: 100 });
   });
