@@ -1,7 +1,7 @@
 import type { SceneDirection } from '@lms/course-schema';
-import { aiConfigFromEnv, courseCastFor, createAdaptersFromEnv, directScenes, directionTargetsFromGraph, generateLesson, proposeOutline, proposeSceneVariations, reviseLesson, scorecardRationale, sourcesExcerpt, videoCapabilitiesText, EVALUATION_INSTRUCTIONS_VERSION, INSTRUCTIONS_VERSION, LlmError, RevisionFocusSchema } from '@lms/ai';
+import { aiConfigFromEnv, courseCastFor, createAdaptersFromEnv, directScenes, proposeMindMapIdeas, MIND_MAP_INSTRUCTIONS_VERSION, directionTargetsFromGraph, generateLesson, proposeOutline, proposeSceneVariations, reviseLesson, scorecardRationale, sourcesExcerpt, videoCapabilitiesText, EVALUATION_INSTRUCTIONS_VERSION, INSTRUCTIONS_VERSION, LlmError, RevisionFocusSchema } from '@lms/ai';
 import { evaluateLessonInWorker } from './evaluate';
-import { allLessons, briefProfileText, findLesson, zoneCamerasOf } from '@lms/course-schema';
+import { allLessons, briefProfileText, findLesson, lessonPlainText, zoneCamerasOf } from '@lms/course-schema';
 import { and, eq } from 'drizzle-orm';
 import { getDb, agent, authoring, schema, sources } from '@lms/db';
 
@@ -74,6 +74,23 @@ export async function processAgentRun(runId: string) {
       const proposal = await agent.createProposal(db, { runId, courseId: run.courseId, kind: 'outline', baseRevision: draft.revision, payload, rationale: r.proposal.rationale, summary: { ...agent.proposalSummary('outline', payload, doc), ...(previous ? { replacesProposalId: previous.id } : {}) } });
       await finishRun(runId, { status: 'succeeded', finishedAt: new Date(), provider: r.meta.provider, model: r.meta.model, instructionsVersion: INSTRUCTIONS_VERSION, latencyMs: r.meta.latencyMs, usage: r.meta.usage, costUsd: r.meta.costUsd ?? null, fallbackUsed: r.meta.fallbackUsed, repairs: r.meta.repairs, proposalId: proposal.id, output: { proposalId: proposal.id } });
       log(`[agent] outline ${runId} ok (${r.meta.provider}/${r.meta.model}, ${r.meta.latencyMs} ms)`);
+      return;
+    }
+
+    if (run.task === 'mind_map') {
+      // mapa mental: só as ideias-chave vêm da IA, a partir do texto de cada aula que já tem cenas (a estrutura sai do curso)
+      const lessons = doc.modules.flatMap((m) => m.lessons.filter((l) => !agent.isPlaceholderGraph(l.graph)).map((l) => ({ lessonId: l.id, title: l.title, moduleTitle: m.title, text: lessonPlainText(l) }))).filter((l) => l.text.trim());
+      if (!lessons.length) throw new Error('nenhuma aula com cenas escritas: gere as aulas antes de pedir o mapa mental');
+      const r = await proposeMindMapIdeas(set, { title: doc.title, lessons, instruction }, { log });
+      const payload = { lessons: r.lessons };
+      const summary = { ...agent.proposalSummary('mind_map', payload), requested: lessons.length, skippedLessonIds: r.skippedLessonIds, issues: r.issues.slice(0, 20) };
+      if (!(await stillRunning(runId))) return log(`[agent] run ${runId} cancelada durante a execução; proposta descartada`);
+      // a proposta anterior pendente é substituída por esta
+      const previous = await agent.latestOpenProposal(db, run.courseId, 'mind_map');
+      if (previous) await agent.updateProposal(db, previous.id, { status: 'rejected', decidedAt: new Date() });
+      const proposal = await agent.createProposal(db, { runId, courseId: run.courseId, kind: 'mind_map', baseRevision: draft.revision, payload, rationale: '', summary });
+      await finishRun(runId, { status: 'succeeded', finishedAt: new Date(), provider: r.meta.provider, model: r.meta.model, instructionsVersion: MIND_MAP_INSTRUCTIONS_VERSION, latencyMs: r.meta.latencyMs, usage: r.meta.usage, costUsd: r.meta.costUsd ?? null, fallbackUsed: r.meta.fallbackUsed, repairs: r.meta.repairs, proposalId: proposal.id, output: { proposalId: proposal.id, lessons: r.lessons.length, skipped: r.skippedLessonIds.length } });
+      log(`[agent] mind_map ${runId} ok (${r.meta.provider}/${r.meta.model}, ${r.meta.latencyMs} ms, reparos ${r.meta.repairs}, ${r.lessons.length}/${lessons.length} aulas)`);
       return;
     }
 

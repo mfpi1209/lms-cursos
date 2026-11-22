@@ -84,3 +84,14 @@ Recomendação: **Text to Dialogue com o nosso roteiro**. É o que permite confe
 | Automático ou com aprovação | Mapa mental automático ao publicar; podcast só com roteiro aprovado por uma pessoa |
 | Formatos de download | Mapa em PNG e PDF; áudio em MP3 |
 | Aviso de conteúdo gerado por IA | Você disse que não quer aviso no vídeo. No áudio, a decisão fica registrada do mesmo jeito |
+
+## Situação
+
+Atualizado em 22/11/2026. O **mapa mental** foi implementado; o podcast não começou.
+
+- O esqueleto (curso, módulos e aulas) sai do documento do curso, sem IA. Todo curso já publicado mostra o mapa na página do curso sem republicar.
+- As ideias-chave (2 a 5 por aula, até 60 caracteres) vêm da tarefa de IA `mind_map`, conferidas contra o texto de cada aula, e ficam em `extras.mindMap` no documento, congeladas em cada versão publicada. Fica guardada a lista de ideias por aula, não a árvore inteira.
+- No estúdio, o passo "Publicar" tem o bloco para gerar, ver a prévia e aplicar. Ainda não é automático ao publicar (decisão da seção 7).
+- O aluno vê a árvore que abre e fecha, com link para cada aula e a lista de tópicos, e baixa em PNG ou pela página de impressão (PDF).
+- Clicar num nó leva à aula; não há pergunta sobre o tópico, como no NotebookLM.
+- Detalhes, rotas e testes em [implementation-status.md](../implementation-status.md#mapa-mental-2026-11-22).

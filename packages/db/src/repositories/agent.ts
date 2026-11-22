@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, lt } from 'drizzle-orm';
-import { CastMemberSchema, CourseDocumentSchema, LessonGraphSchema, ObjectiveSchema, ExperienceFamilySchema, SceneDirectionSchema, compileLesson, directionNarration, migrateCourseDocument, richTextFromPlain, richTextToPlain, sameWords, type AnyNode, type CourseDocument, type Lesson, type LessonGraph, type SceneDirection } from '@lms/course-schema';
+import { CastMemberSchema, CourseDocumentSchema, LessonGraphSchema, MindMapLessonIdeasSchema, lessonPlainText, withMindMapIdeas, ObjectiveSchema, ExperienceFamilySchema, SceneDirectionSchema, compileLesson, directionNarration, migrateCourseDocument, richTextFromPlain, richTextToPlain, sameWords, type AnyNode, type CourseDocument, type Lesson, type LessonGraph, type SceneDirection } from '@lms/course-schema';
 import { z } from 'zod';
 import type { Database, DbOrTx } from '../client';
 import { newId } from '../ids';
@@ -130,6 +130,17 @@ export async function latestOpenOutlineProposal(db: DbOrTx, courseId: string) {
   return rows[0] ?? null;
 }
 
+/** Última proposta ainda não decidida (pendente ou em conflito) de uma tarefa do curso. */
+export async function latestOpenProposal(db: DbOrTx, courseId: string, kind: AgentTask) {
+  const rows = await db
+    .select()
+    .from(s.agentProposals)
+    .where(and(eq(s.agentProposals.courseId, courseId), eq(s.agentProposals.kind, kind), inArray(s.agentProposals.status, ['proposed', 'conflict'])))
+    .orderBy(desc(s.agentProposals.createdAt))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
 export async function updateRun(db: DbOrTx, runId: string, patch: Partial<typeof s.agentRuns.$inferInsert>) {
   const [row] = await db.update(s.agentRuns).set(patch).where(eq(s.agentRuns.id, runId)).returning();
   return row ?? null;
@@ -180,6 +191,26 @@ const LessonPayload = z.object({
 });
 /** Variações de uma cena: cada item traz o grafo completo da aula com a variação aplicada. */
 const SceneVariationsPayload = z.object({ lessonId: z.string(), nodeId: z.string(), variations: z.array(z.object({ label: z.string(), graph: LessonGraphSchema })).min(1) });
+
+/** Ideias-chave do mapa mental (tarefa mind_map): por aula, de 1 a 5 frases curtas. */
+const MindMapPayload = z.object({ lessons: z.array(MindMapLessonIdeasSchema).min(1) });
+export type MindMapPayload = z.infer<typeof MindMapPayload>;
+
+/** Aulas da proposta cujo texto mudou entre a revisão-base e o rascunho atual (ideias possivelmente velhas). */
+async function mindMapLessonsChanged(db: DbOrTx, courseId: string, baseRevision: number, now: CourseDocument, lessonIds: readonly string[]): Promise<string[]> {
+  const [rev] = await db.select().from(s.draftRevisions).where(and(eq(s.draftRevisions.courseId, courseId), eq(s.draftRevisions.revision, baseRevision))).limit(1);
+  if (!rev) return [];
+  const textOf = (doc: CourseDocument, id: string) => {
+    for (const m of doc.modules) for (const l of m.lessons) if (l.id === id) return lessonPlainText(l);
+    return null;
+  };
+  const before = migrateCourseDocument(rev.document);
+  return lessonIds.filter((id) => {
+    const a = textOf(before, id);
+    const b = textOf(now, id);
+    return a !== null && b !== null && a !== b;
+  });
+}
 
 /** Direção de vídeo proposta para cenas de uma aula (só o campo `direction` de cada nó). */
 const SceneDirectionPayload = z.object({ lessonId: z.string(), scenes: z.array(z.object({ nodeId: z.string(), direction: SceneDirectionSchema })).min(1) });
@@ -499,6 +530,8 @@ export interface ApplyProposalInput {
  *   sobre a aula ATUAL; mesmas regras de conflito de `lesson`.
  * - scene_direction: grava `direction` nos nós-alvo (resto da aula intacto) e
  *   marca a mídia desses nós como desatualizada quando a direção mudou.
+ * - mind_map: grava as ideias-chave em `extras.mindMap` (aulas e cenas intactas); se o texto
+ *   de alguma aula mudou depois da proposta, é conflito e exige `force`.
  * Aulas aplicadas são recompiladas e as contagens ficam no resumo (`compiled`).
  */
 export async function applyProposal(db: DbOrTx, input: ApplyProposalInput) {
@@ -514,7 +547,20 @@ export async function applyProposal(db: DbOrTx, input: ApplyProposalInput) {
   let next: CourseDocument;
   let applyInfo: Record<string, unknown> = {};
   let compiledLessonId: string | null = null;
-  if (proposal.kind === 'outline') {
+  if (proposal.kind === 'mind_map') {
+    // ideias-chave do mapa mental: só `extras.mindMap` muda; aulas e cenas ficam intactas
+    const payload = MindMapPayload.parse(proposal.payload);
+    if (draft.revision !== proposal.baseRevision && !input.force) {
+      const changed = await mindMapLessonsChanged(db, proposal.courseId, proposal.baseRevision, draft.document, payload.lessons.map((l) => l.lessonId));
+      if (changed.length) {
+        await updateProposal(db, proposal.id, { status: 'conflict' });
+        throw new DomainError('CONFLICT', `${changed.length === 1 ? 'Uma aula mudou' : `${changed.length} aulas mudaram`} depois destas ideias. Confirme para aplicar mesmo assim ou peça as ideias de novo.`, { conflict: true, currentRevision: draft.revision, changedLessonIds: changed });
+      }
+    }
+    next = CourseDocumentSchema.parse(withMindMapIdeas(draft.document, payload.lessons));
+    const kept = next.extras?.mindMap?.lessons.length ?? 0;
+    applyInfo = { lessons: kept, dropped: payload.lessons.length - kept };
+  } else if (proposal.kind === 'outline') {
     const payload = OutlinePayload.parse(proposal.payload);
     const hadLessons = draft.document.modules.some((m) => m.lessons.some((l) => !isPlaceholderGraph(l.graph)));
     const skeletonChanged = draft.revision !== proposal.baseRevision && (await outlineSkeletonChanged(db, proposal.courseId, proposal.baseRevision, draft.document));
@@ -642,6 +688,10 @@ export function proposalSummary(kind: AgentTask, payload: Record<string, unknown
   if (kind === 'evaluate_lesson') {
     const card = (payload as { scorecard?: { overall?: number; scores?: Record<string, number | null>; findings?: unknown[]; basis?: { video?: string[]; simulated?: boolean } } }).scorecard;
     return { overall: card?.overall ?? null, scores: card?.scores ?? {}, findings: card?.findings?.length ?? 0, videos: card?.basis?.video?.length ?? 0, simulated: card?.basis?.simulated ?? false };
+  }
+  if (kind === 'mind_map') {
+    const p = payload as { lessons?: Array<{ ideas?: unknown[] }> };
+    return { lessons: p.lessons?.length ?? 0, ideas: p.lessons?.reduce((a, l) => a + (l.ideas?.length ?? 0), 0) ?? 0 };
   }
   if (kind === 'scene_direction') {
     const p = payload as { scenes?: Array<{ direction?: SceneDirection }> };

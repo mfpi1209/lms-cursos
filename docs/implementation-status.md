@@ -1,6 +1,6 @@
 # Estado da implementação
 
-Atualizado em 2026-11-22 (captura de apresentador real; o restante do cabeçalho é de 2026-10-23) · incremento 1 (fluxo vertical) + assistente de montagem, agente de construção e vídeo por cena. Legenda: **Pronto** = implementado e testado; **Parcial** = funciona com limitações descritas; **Simulado** = existe só como fake explicitamente identificado; **Futuro** = apenas contrato/planejado.
+Atualizado em 2026-11-22 (captura de apresentador real e mapa mental; o restante do cabeçalho é de 2026-10-23) · incremento 1 (fluxo vertical) + assistente de montagem, agente de construção e vídeo por cena. Legenda: **Pronto** = implementado e testado; **Parcial** = funciona com limitações descritas; **Simulado** = existe só como fake explicitamente identificado; **Futuro** = apenas contrato/planejado.
 
 ## Incremento 1 — fluxo vertical
 
@@ -183,6 +183,19 @@ Para o podcast em vídeo dos cursos (`podcast-cursos/`): guardar fotos e voz de 
 | Voz em até três gravações guiadas | Pronto | Abertura, explicação, perguntas e fecho: cada uma com o texto e como falar, medidor de volume ao vivo, soma do tempo com a faixa ideal de 1 a 2 min (recomendação do ElevenLabs: mesmo tom em todas). Banco: coluna `voice_takes` (migration `0027_voz_em_gravacoes`, aditiva). Servidor: 10 s a 2 min cada, 3 min somadas, áudio quase mudo recusado. Exercitada com microfone simulado |
 | Aviso "apresentadores gerados por IA" no vídeo | Futuro | Não existe ainda no pipeline nem no player. **Bloqueia publicar vídeo com apresentador real** |
 | Termo de autorização | Parcial | Texto em rascunho, sem revisão jurídica |
+
+## Mapa mental (2026-11-22)
+
+Todo curso tem um mapa mental que o aluno vê e baixa. Plano em [planos/mapa-mental-e-podcast.md](planos/mapa-mental-e-podcast.md), seção 2. Não verificado no navegador.
+
+| Item | Estado | Notas |
+|---|---|---|
+| Esquema e lógica pura | Pronto | `packages/course-schema/src/mind-map.ts`: nó (`id`, `label`, `lessonId?`, `children`), até 4 níveis e 2.000 nós; `buildMindMapSkeleton` (curso, módulos, aulas), `mergeMindMapIdeas`, `mindMapOf` (ideias guardadas ou só o esqueleto), `mindMapOutline`. Campo novo `extras.mindMap` no documento, opcional e sem padrão (documento antigo fica idêntico). Guarda as ideias por aula, não a árvore: renomear ou mover aulas não deixa o mapa velho. 10 testes |
+| Tarefa de IA `mind_map` | Pronto | `packages/ai/src/mind-map.ts`: entrada = texto corrido de cada aula com cenas (`lessonPlainText`, que reaproveita `spokenTextOfNode`, agora em `@lms/course-schema`); saída `{ lessons: [{ lessonId, ideas }] }`; validação (aula existe, 2 a 5 ideias, sem repetir, até 60 caracteres, palavras tiradas do texto da aula) com até 2 reparos e descarte do que sobrar. Modelo de demonstração: primeiras frases curtas de cada aula. Migration `0028_mapa_mental` (aditiva, enum `agent_task`). Trava de gasto e teto de IA: os mesmos de `enqueueRun`. 8 testes + 3 com Postgres + 2 no worker |
+| Estúdio | Pronto | Passo "Publicar" (`step-revisao.tsx`), bloco "Mapa mental do curso": gerar ideias-chave, prévia em árvore, aplicar, pedir outras ou descartar; conflito quando o texto de uma aula mudou depois do pedido (aplicar mesmo assim). Rota `POST /api/courses/[id]/agent/mind-map` |
+| Página do curso (aluno) | Pronto | Bloco "Mapa mental do curso" depois dos materiais: árvore que abre e fecha (HTML, sem `@xyflow/react`), cada aula com link para a aula, botões com nome acessível, e a mesma informação como lista de tópicos. Cursos já publicados mostram o esqueleto sem republicar |
+| Baixar | Pronto | PNG: `GET /api/enrollments/[id]/mapa-mental` (aluno da matrícula não cancelada e equipe do workspace; nome `mapa-mental-<curso>.png`). Árvore e fontes de `@lms/media/mind-map-image`; a web rasteriza com o `ImageResponse` do Next (satori + resvg em WebAssembly), o worker com `renderMindMapPng` (satori + `@resvg/resvg-js`). Impressão: `/mapa-mental/[id]/imprimir` (A4 em pé, "Salvar como PDF"). 5 testes da rota + 4 do desenho |
+| Gerar automaticamente ao publicar | Futuro | Hoje só pelo botão no passo Publicar |
 
 ## Bloqueios externos
 

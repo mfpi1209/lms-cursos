@@ -16,6 +16,7 @@ import { useMediaQueue } from '../media-queue/use-media-queue';
 import { formatDuration } from '../media-queue/queue-model';
 import { courseVideoStats, videoStatsLine } from '../video-stats';
 import { PublishConfirm, type MediaCounts } from '../publish-confirm';
+import { MindMapBlock } from './mind-map-block';
 
 type Validation = CourseCompileResult & { revision?: number; media?: MediaCounts };
 const NO_MEDIA: MediaCounts = { stale: 0, simulated: 0, missing: 0, inProgress: 0 };
@@ -149,7 +150,9 @@ export function StepRevisao({ canPublish }: { canPublish: boolean }) {
         )}
       </section>
 
-      {/* os vídeos ficam no passo anterior (Produção de vídeo); aqui só a lista final e a publicação */}
+      {/* os vídeos ficam no passo anterior (Produção de vídeo); aqui a lista final, o mapa mental e a publicação */}
+
+      <MindMapBlock />
 
       <section aria-labelledby="publish-title" className="panel panel-accent space-y-4 p-5 sm:p-6">
         <div>
