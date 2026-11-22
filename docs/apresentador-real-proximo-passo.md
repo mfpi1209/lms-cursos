@@ -32,7 +32,9 @@ Por que três gravações e no mesmo tom: a documentação do ElevenLabs para cl
 - **Acesso:** fotos e voz são lidas só por quem edita (`admin`, `author`), sem cache; aluno e revisor recebem 404. Não aparecem na biblioteca de mídia nem na lista de fundos.
 - **Exclusão:** apaga o que existir no fornecedor, depois os arquivos do storage, a captura, a autorização e os registros dos arquivos. Sobra a auditoria sem nome (`presenter_capture.delete`).
 
-## Geração do avatar e da voz (implementada em 22/11/2026, nunca rodada de verdade)
+## Geração do avatar e da voz (implementada em 22/11/2026)
+
+Primeira execução real no mesmo dia, com aprovação do usuário: o HeyGen aceitou a foto de frente, gerou o avatar e as três câmeras dentro do Estúdio 7, e a ElevenLabs clonou a voz a partir das três gravações (plano starter, clonagem instantânea). Nenhum passo falhou. O que continua sem prova real: produzir vídeo com esse avatar e apagar o personagem e a voz no fornecedor.
 
 Página de cada apresentador: `/estudio/modelos/apresentadores/<id>` (botão "Gerar avatar e voz" na lista).
 
@@ -63,7 +65,7 @@ Travas, conferidas no servidor:
 
 ## O que ainda falta
 
-1. **Rodar de verdade.** Tudo foi testado com fornecedores simulados e `fetch` falso. A primeira geração real pode revelar diferenças de formato na resposta, recusa de moderação, limite de plano ou de vaga de voz. Fazer com uma pessoa, acompanhando, e conferir a fatura.
+1. **Vídeo e exclusão reais.** A geração já rodou de verdade uma vez. Faltam o primeiro vídeo com o avatar real (para avaliar a semelhança e a sincronia labial) e um teste de exclusão no HeyGen e na ElevenLabs. O custo em dólar da geração não pôde ser medido: a carteira do HeyGen recebeu recarga no meio da execução.
 2. **Aviso de IA no vídeo final.** O instrutor fica marcado (`realPerson`), mas o aviso não é inserido na composição nem no player. **Não publicar vídeo com apresentador real antes disso.**
 3. **Custo.** A estimativa (≈ 1 crédito de API por visual) é a mesma do instrutor fictício e não está documentada pelo HeyGen para avatar por foto. A clonagem não tem preço por voz documentado; depende do plano e ocupa uma vaga. Esses pedidos não entram no "comprometido" do teto de 24 h (que soma só pedidos de vídeo e de IA): o teto é conferido na aprovação, mas a geração não o consome.
 4. **Verificação de voz.** Se o ElevenLabs responder `requires_verification`, a tela avisa, e a verificação é feita na conta do ElevenLabs; a plataforma não confere depois.
