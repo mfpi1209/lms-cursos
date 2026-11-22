@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, lt } from 'drizzle-orm';
-import { CastMemberSchema, CourseDocumentSchema, LessonGraphSchema, MindMapLessonIdeasSchema, lessonPlainText, withMindMapIdeas, ObjectiveSchema, ExperienceFamilySchema, SceneDirectionSchema, compileLesson, directionNarration, migrateCourseDocument, richTextFromPlain, richTextToPlain, sameWords, type AnyNode, type CourseDocument, type Lesson, type LessonGraph, type SceneDirection } from '@lms/course-schema';
+import { CastMemberSchema, CourseDocumentSchema, LessonGraphSchema, MindMapLessonIdeasSchema, PodcastScriptSchema, lessonPlainText, withMindMapIdeas, withPodcastScript, ObjectiveSchema, ExperienceFamilySchema, SceneDirectionSchema, compileLesson, directionNarration, migrateCourseDocument, richTextFromPlain, richTextToPlain, sameWords, type AnyNode, type CourseDocument, type Lesson, type LessonGraph, type SceneDirection } from '@lms/course-schema';
 import { z } from 'zod';
 import type { Database, DbOrTx } from '../client';
 import { newId } from '../ids';
@@ -195,6 +195,10 @@ const SceneVariationsPayload = z.object({ lessonId: z.string(), nodeId: z.string
 /** Ideias-chave do mapa mental (tarefa mind_map): por aula, de 1 a 5 frases curtas. */
 const MindMapPayload = z.object({ lessons: z.array(MindMapLessonIdeasSchema).min(1) });
 export type MindMapPayload = z.infer<typeof MindMapPayload>;
+
+/** Roteiro do podcast proposto (tarefa podcast_script): vai para a revisão humana, sem aprovação. */
+const PodcastScriptPayload = z.object({ script: PodcastScriptSchema });
+export type PodcastScriptPayload = z.infer<typeof PodcastScriptPayload>;
 
 /** Aulas da proposta cujo texto mudou entre a revisão-base e o rascunho atual (ideias possivelmente velhas). */
 async function mindMapLessonsChanged(db: DbOrTx, courseId: string, baseRevision: number, now: CourseDocument, lessonIds: readonly string[]): Promise<string[]> {
@@ -530,6 +534,7 @@ export interface ApplyProposalInput {
  *   sobre a aula ATUAL; mesmas regras de conflito de `lesson`.
  * - scene_direction: grava `direction` nos nós-alvo (resto da aula intacto) e
  *   marca a mídia desses nós como desatualizada quando a direção mudou.
+ * - podcast_script: grava o roteiro em `extras.podcast.script`, sem aprovação (opções e áudio intactos).
  * - mind_map: grava as ideias-chave em `extras.mindMap` (aulas e cenas intactas); se o texto
  *   de alguma aula mudou depois da proposta, é conflito e exige `force`.
  * Aulas aplicadas são recompiladas e as contagens ficam no resumo (`compiled`).
@@ -547,7 +552,12 @@ export async function applyProposal(db: DbOrTx, input: ApplyProposalInput) {
   let next: CourseDocument;
   let applyInfo: Record<string, unknown> = {};
   let compiledLessonId: string | null = null;
-  if (proposal.kind === 'mind_map') {
+  if (proposal.kind === 'podcast_script') {
+    // roteiro do podcast: só `extras.podcast.script` muda (sem aprovação; a revisão humana é obrigatória antes de gravar)
+    const payload = PodcastScriptPayload.parse(proposal.payload);
+    next = CourseDocumentSchema.parse(withPodcastScript(draft.document, payload.script));
+    applyInfo = { lines: payload.script.lines.length, warnings: payload.script.warnings.length };
+  } else if (proposal.kind === 'mind_map') {
     // ideias-chave do mapa mental: só `extras.mindMap` muda; aulas e cenas ficam intactas
     const payload = MindMapPayload.parse(proposal.payload);
     if (draft.revision !== proposal.baseRevision && !input.force) {
@@ -688,6 +698,11 @@ export function proposalSummary(kind: AgentTask, payload: Record<string, unknown
   if (kind === 'evaluate_lesson') {
     const card = (payload as { scorecard?: { overall?: number; scores?: Record<string, number | null>; findings?: unknown[]; basis?: { video?: string[]; simulated?: boolean } } }).scorecard;
     return { overall: card?.overall ?? null, scores: card?.scores ?? {}, findings: card?.findings?.length ?? 0, videos: card?.basis?.video?.length ?? 0, simulated: card?.basis?.simulated ?? false };
+  }
+  if (kind === 'podcast_script') {
+    const p = payload as { script?: { lines?: Array<{ texto?: string; tipo?: string }>; warnings?: unknown[] } };
+    const lines = p.script?.lines ?? [];
+    return { lines: lines.length, chars: lines.reduce((a, l) => a + String(l.texto ?? '').trim().length, 0), newExamples: lines.filter((l) => l.tipo === 'exemplo_novo').length, warnings: p.script?.warnings?.length ?? 0 };
   }
   if (kind === 'mind_map') {
     const p = payload as { lessons?: Array<{ ideas?: unknown[] }> };

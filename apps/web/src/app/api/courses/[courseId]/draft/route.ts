@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { getDb, authoring, DomainError } from '@lms/db';
+import { keepServerPodcastFields } from '@lms/course-schema';
 import { parseBody, route } from '@/server/http';
 import { requireEditor, requireStaff } from '@/server/viewer';
 import { requireCourseInWorkspace } from '@/server/courses';
@@ -24,6 +25,10 @@ export async function PUT(req: Request, ctx: { params: Promise<{ courseId: strin
     const { courseId } = await ctx.params;
     await requireCourseInWorkspace(viewer, courseId);
     const body = await parseBody(req, SaveSchema);
-    return authoring.saveDraft(getDb(), { courseId, document: body.document, expectedRevision: body.expectedRevision, userId: viewer.user.id, note: body.note });
+    // aprovação do roteiro e áudio do podcast são gravados só pelo servidor: ficam como estão no rascunho atual
+    // (se a revisão não bater, saveDraft devolve 409 do mesmo jeito)
+    const current = await authoring.getDraft(getDb(), courseId);
+    const document = current && body.document && typeof body.document === 'object' ? keepServerPodcastFields(body.document as Parameters<typeof keepServerPodcastFields>[0], current.document) : body.document;
+    return authoring.saveDraft(getDb(), { courseId, document, expectedRevision: body.expectedRevision, userId: viewer.user.id, note: body.note });
   });
 }

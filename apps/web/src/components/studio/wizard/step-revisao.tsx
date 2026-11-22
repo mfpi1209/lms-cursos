@@ -17,6 +17,7 @@ import { formatDuration } from '../media-queue/queue-model';
 import { courseVideoStats, videoStatsLine } from '../video-stats';
 import { PublishConfirm, type MediaCounts } from '../publish-confirm';
 import { MindMapBlock } from './mind-map-block';
+import { PodcastBlock } from './podcast-block';
 
 type Validation = CourseCompileResult & { revision?: number; media?: MediaCounts };
 const NO_MEDIA: MediaCounts = { stale: 0, simulated: 0, missing: 0, inProgress: 0 };
@@ -152,7 +153,15 @@ export function StepRevisao({ canPublish }: { canPublish: boolean }) {
 
       {/* os vídeos ficam no passo anterior (Produção de vídeo); aqui a lista final, o mapa mental e a publicação */}
 
-      <MindMapBlock />
+      {/* extras do curso: o mapa mental (todo curso tem) e o podcast (opcional, desligado por padrão) */}
+      <section aria-labelledby="extras-title" className="space-y-8" data-testid="review-extras">
+        <div>
+          <h2 id="extras-title" className="font-display text-xl font-bold">Extras do curso</h2>
+          <p className="text-sm text-fg-muted">O que o aluno recebe além das aulas, na página do curso. Entram na próxima versão publicada.</p>
+        </div>
+        <MindMapBlock />
+        <PodcastBlock />
+      </section>
 
       <section aria-labelledby="publish-title" className="panel panel-accent space-y-4 p-5 sm:p-6">
         <div>

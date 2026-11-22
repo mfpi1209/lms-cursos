@@ -3,6 +3,7 @@ import type { Database, DbOrTx } from '../client';
 import { newId } from '../ids';
 import { DomainError } from '../errors';
 import * as s from '../schema';
+import { podcastSpendSince } from './podcast';
 
 export type AssetKind = 'image' | 'audio' | 'video' | 'document' | 'captions';
 export type AssetRow = typeof s.assets.$inferSelect;
@@ -523,7 +524,16 @@ export async function mediaSpendSince(db: DbOrTx, input: { workspaceId: string; 
     })
     .from(t)
     .where(and(...conds));
-  return { actualUsd: num(row?.actual), estimatedUsd: num(row?.estimated), openEstimatedUsd: num(row?.openEstimated), committedUsd: num(row?.committed), items: num(row?.items), openItems: num(row?.openItems) };
+  // a gravação do podcast do curso (tabela própria) também é gasto de mídia e entra no mesmo teto
+  const pod = await podcastSpendSince(db, input);
+  return {
+    actualUsd: num(row?.actual) + pod.actualUsd,
+    estimatedUsd: num(row?.estimated) + pod.estimatedUsd,
+    openEstimatedUsd: num(row?.openEstimated) + pod.openEstimatedUsd,
+    committedUsd: num(row?.committed) + pod.committedUsd,
+    items: num(row?.items) + pod.items,
+    openItems: num(row?.openItems) + pod.openItems,
+  };
 }
 
 /**

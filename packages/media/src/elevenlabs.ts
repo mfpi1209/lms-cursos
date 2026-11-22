@@ -163,7 +163,31 @@ export class ElevenLabsAdapter {
     return { raw, characterCost: cost ? Number(cost) : undefined, requestId: res.headers.get('request-id') ?? undefined, modelId };
   }
 
-  async listVoices(params: { search?: string; language?: string; pageSize?: number; nextPageToken?: string } = {}) {
+  /**
+   * Diálogo de várias vozes num áudio só (podcast do curso; documentação consultada em 2026-11-22 e piloto de
+   * escuta): POST /v1/text-to-dialogue?output_format=mp3_44100_128 com `{ inputs: [{ text, voice_id }], model_id,
+   * language_code }` -> bytes MP3. Até 2.000 caracteres por pedido (somando as entradas). Custo no cabeçalho
+   * `character-cost` (0,4 crédito por caractere no piloto). Erro depois do 200 NUNCA é repetível.
+   * O modelo `eleven_v3_conversational` é recusado aqui (400, sem cobrança); use `eleven_v4` ou `eleven_v3`.
+   */
+  async textToDialogue(input: { inputs: Array<{ text: string; voice_id: string }>; modelId: string; languageCode?: string; outputFormat?: string }) {
+    const total = input.inputs.reduce((n, i) => n + i.text.length, 0);
+    if (!input.inputs.length) throw new ElevenLabsError(400, 'ElevenLabs: diálogo sem falas', { retryable: false });
+    if (total > 2000) throw new ElevenLabsError(400, `ElevenLabs: diálogo com ${total} caracteres; o limite por pedido é 2000`, { retryable: false });
+    const q = new URLSearchParams({ output_format: input.outputFormat ?? 'mp3_44100_128' });
+    const res = await timedFetch(this.fetchImpl, `${this.baseUrl}/v1/text-to-dialogue?${q}`, {
+      method: 'POST',
+      headers: this.headers({ 'content-type': 'application/json', accept: 'audio/mpeg' }),
+      body: JSON.stringify({ inputs: input.inputs.map((i) => ({ text: i.text, voice_id: i.voice_id })), model_id: input.modelId, language_code: input.languageCode ?? 'pt' }),
+    }, 240_000);
+    if (!res.ok) throw new ElevenLabsError(res.status, `ElevenLabs respondeu ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+    const bytes = await readPaidBody(res);
+    if (bytes.byteLength === 0) throw new ElevenLabsError(200, 'ElevenLabs: diálogo 200 sem áudio', { retryable: false });
+    const cost = res.headers.get('character-cost');
+    return { bytes, mime: 'audio/mpeg' as const, characterCost: cost ? Number(cost) : undefined, requestId: res.headers.get('request-id') ?? undefined, chars: total };
+  }
+
+  async listVoices(params:{ search?: string; language?: string; pageSize?: number; nextPageToken?: string } = {}) {
     const q = new URLSearchParams();
     if (params.search) q.set('search', params.search);
     if (params.language) q.set('language', params.language);

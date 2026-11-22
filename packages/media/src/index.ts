@@ -20,3 +20,4 @@ export * from './new-instructor';
 export * from './real-presenter';
 export * from './pricing';
 export * from './adjust';
+export * from './podcast';

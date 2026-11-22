@@ -86,8 +86,18 @@ export interface PresenterCaptureAssetMetadata {
   take?: string;
 }
 
+/** MP3 do podcast de um curso (ou uma parte dele): só a equipe pela rota de assets; o aluno ouve pela rota da matrícula. */
+export interface CoursePodcastAssetMetadata {
+  courseId: string;
+  jobId: string;
+  /** parte gravada (índice) ou o episódio emendado (`final`) */
+  role: 'part' | 'final';
+  simulated?: boolean;
+}
+
 export interface AssetMetadata {
   presenterCapture?: PresenterCaptureAssetMetadata;
+  coursePodcast?: CoursePodcastAssetMetadata;
   courseMaterial?: CourseMaterialMetadata;
   scenery?: SceneryMetadata;
   bumper?: BumperMetadata;

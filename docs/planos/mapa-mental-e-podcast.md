@@ -87,7 +87,7 @@ Recomendação: **Text to Dialogue com o nosso roteiro**. É o que permite confe
 
 ## Situação
 
-Atualizado em 22/11/2026. O **mapa mental** foi implementado; o podcast não começou.
+Atualizado em 22/11/2026. O **mapa mental** e o **podcast** foram implementados (podcast ainda não verificado no navegador; migração `0030_podcast_do_curso` a aplicar).
 
 - O esqueleto (curso, módulos e aulas) sai do documento do curso, sem IA. Todo curso já publicado mostra o mapa na página do curso sem republicar.
 - As ideias-chave (2 a 5 por aula, até 60 caracteres) vêm da tarefa de IA `mind_map`, conferidas contra o texto de cada aula, e ficam em `extras.mindMap` no documento, congeladas em cada versão publicada. Fica guardada a lista de ideias por aula, não a árvore inteira.
@@ -95,3 +95,12 @@ Atualizado em 22/11/2026. O **mapa mental** foi implementado; o podcast não com
 - O aluno vê a árvore que abre e fecha, com link para cada aula e a lista de tópicos, e baixa em PNG ou pela página de impressão (PDF).
 - Clicar num nó leva à aula; não há pergunta sobre o tópico, como no NotebookLM.
 - Detalhes, rotas e testes em [implementation-status.md](../implementation-status.md#mapa-mental-2026-11-22).
+
+### Podcast
+
+- Opcional por curso, desligado por padrão, em "Extras do curso" no passo Publicar: duração curta (cerca de 2 a 3 min) ou completa (5 a 7 min), a segunda voz da biblioteca e dois campos livres. A voz que conduz é sempre a do curso (ElevenLabs).
+- Roteiro em três passos de IA (`podcast_script`), com os prompts do piloto: gerar, conferir contra as aulas, reparar (até 2 vezes). Regras conferidas também no código; o que sobrar vira aviso na revisão.
+- Revisão humana obrigatória numa página própria do estúdio; editar depois de aprovar volta para "a aprovar". Orçamento, aprovação do gasto, teto de 24 h e modo de demonstração como no vídeo.
+- Gravação no Text to Dialogue (`eleven_v4`) em partes de até 2.000 caracteres, sem pagar duas vezes a mesma parte, emendada com o volume nivelado. Áudio desatualizado não vai para o aluno.
+- O aluno ouve, muda a velocidade, lê a transcrição e baixa o MP3 na página do curso.
+- Detalhes em [implementation-status.md](../implementation-status.md#podcast-do-curso-2026-11-22).

@@ -175,7 +175,7 @@ export function MindMapBlock() {
       <div className="flex items-center gap-2.5">
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-ai-soft text-ai"><Network className="h-5 w-5" aria-hidden="true" /></span>
         <div>
-          <h2 id="mind-map-title" className="font-display text-xl font-bold">Mapa mental do curso</h2>
+          <h3 id="mind-map-title" className="font-display text-lg font-bold">Mapa mental do curso</h3>
           <p className="text-sm text-fg-muted">O aluno vê e baixa o mapa na página do curso. Módulos e aulas saem do próprio curso; as ideias-chave de cada aula são escritas pela IA a partir do texto da aula.</p>
         </div>
       </div>

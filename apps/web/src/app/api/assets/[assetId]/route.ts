@@ -17,6 +17,7 @@ export const runtime = 'nodejs';
  * entrega). Outro aluno recebe 404, como se o arquivo não existisse.
  *
  * Fotos e voz de apresentador real (`metadata.presenterCapture`) são só de quem edita (`admin`, `author`), sem cache.
+ * Áudio do podcast do curso (`metadata.coursePodcast`) é só da equipe aqui; o aluno usa `/api/enrollments/{id}/podcast`.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ assetId: string }> }) {
   try {
@@ -33,6 +34,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ assetId: string
       const ok = material && (await materials.materialReadableBy(getDb(), { assetId: asset.id, courseId: asset.metadata!.courseMaterial!.courseId, userId: viewer.user.id }));
       if (!ok) throw new HttpError(404, 'Mídia não encontrada');
     }
+    // podcast do curso: só a equipe por aqui; o aluno ouve pela rota da matrícula (mesma regra dos materiais)
+    if (asset.metadata?.coursePodcast && !identity.isStaff(viewer.role)) throw new HttpError(404, 'Mídia não encontrada');
     // foto ou voz de apresentador real (dado pessoal sensível): só quem edita no workspace; para os demais, não existe
     const capture = !!asset.metadata?.presenterCapture;
     if (capture && !identity.canEdit(viewer.role)) throw new HttpError(404, 'Mídia não encontrada');

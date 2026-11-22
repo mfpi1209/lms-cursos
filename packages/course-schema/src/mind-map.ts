@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { NodeIdSchema } from './nodes';
 import { richTextToPlain } from './richtext';
+import { CoursePodcastSchema } from './podcast';
 import type { CourseDocument, Lesson } from './course';
 
 /**
@@ -69,6 +70,8 @@ export type CourseMindMap = z.infer<typeof CourseMindMapSchema>;
 /** Extras do curso (aditivo e opcional: documentos antigos ficam como estão). */
 export const CourseExtrasSchema = z.object({
   mindMap: CourseMindMapSchema.optional(),
+  /** podcast do curso (opcional e desligado por padrão; ver podcast.ts) */
+  podcast: CoursePodcastSchema.optional(),
 });
 export type CourseExtras = z.infer<typeof CourseExtrasSchema>;
 

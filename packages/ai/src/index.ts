@@ -18,3 +18,4 @@ export * from './evaluation-schema';
 export * from './evaluation';
 export * from './pricing';
 export * from './mind-map';
+export * from './podcast-script';

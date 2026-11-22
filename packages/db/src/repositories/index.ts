@@ -20,3 +20,4 @@ export * as materials from './materials';
 export * as certificates from './certificates';
 export * as presenterCaptures from './presenter-captures';
 export * as videoReactions from './video-reactions';
+export * as podcast from './podcast';
