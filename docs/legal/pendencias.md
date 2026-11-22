@@ -280,6 +280,41 @@ Feito no código, fora do ar: o aluno envia um link e, quando a tarefa pede, um 
 3. Contrato de operação assinado.
 4. Só então `LEGAL_PUBLISHED=1`. Enquanto isso, o aviso de rascunho fica ligado.
 
+## 14. Captura de apresentador real (rosto e voz), acrescentada em 22/11/2026
+
+Feito no código, fora do ar: no estúdio (`/estudio/modelos` › "Apresentador real"), a equipe guarda de 3 a 6 fotos do rosto e uma amostra de voz de uma **pessoa real que autorizou**, para depois gerar um apresentador digital. Linha 22 do `registro-de-operacoes.md`. Migração `0026_apresentador_real` (tabela `presenter_captures`). Este incremento **só guarda**: nenhum fornecedor é chamado. O passo seguinte e as dúvidas técnicas estão em `docs/apresentador-real-proximo-passo.md`.
+
+**Por que merece seção própria.** É o primeiro **dado pessoal sensível** do sistema (rosto e voz servem para identificar a pessoa: biometria, LGPD art. 5, II, e art. 11). O titular **não é aluno** e em geral não tem conta na plataforma. E a finalidade é criar uma imitação da pessoa por IA.
+
+**Dados pessoais novos**
+
+- **Fotos do rosto** (3 a 6) e **gravação da voz** (10 s a 2 min).
+- **Nome que aparece no vídeo** e **nome completo de quem autorizou**.
+- **Registro da autorização**: data e hora, versão e sha256 do texto aceito, se o aceite foi da própria pessoa ou registrado por alguém da equipe em nome dela, e a conta que registrou.
+
+**Para o advogado decidir** (todos `A CONFIRMAR`)
+
+1. **Texto do termo. A CONFIRMAR.** O texto em `apps/web/src/lib/legal/presenter-consent.ts` (versão `2026-11-22-rascunho-1`) foi escrito sem revisão jurídica. Precisa de: identificação do controlador, finalidade específica, fornecedores, transferência internacional, prazo, como retirar o consentimento e o destino dos vídeos já publicados. Ao mudar o texto, mudar a versão (o servidor recusa aceite sobre versão antiga).
+2. **Base legal. A CONFIRMAR.** Proposta: consentimento específico e destacado (art. 11, I). Avaliar se o aceite numa tela usada com o login de outra pessoa da equipe é prova suficiente, ou se é preciso documento assinado pela titular.
+3. **Registro em nome de terceiro. A CONFIRMAR.** Hoje qualquer `admin` ou `author` pode marcar "registro em nome dela, com autorização", sem anexar prova. Decidir: exigir anexo do documento assinado, exigir que a própria pessoa faça o registro com conta própria, ou manter.
+4. **Contrato de uso de imagem e voz.** O aceite na tela não trata de remuneração, prazo, exclusividade nem direitos de personalidade (Código Civil, art. 20). Confirmar se existe contrato com a apresentadora e se ele cobre voz e imagem sintéticas.
+5. **Retenção. A CONFIRMAR.** Não há prazo: os arquivos ficam até a exclusão pela tela. Propor prazo (por exemplo, enquanto o apresentador estiver em uso + N meses) e rotina de aviso ou de exclusão.
+6. **Prova do consentimento depois da exclusão. A CONFIRMAR.** A exclusão apaga a autorização junto com os arquivos; sobra só a auditoria (quem apagou, quando, versão do termo e data da autorização, sem nome). Decidir se a instituição precisa guardar a prova do consentimento por algum prazo (art. 8, §2) e onde.
+7. **Fornecedores (passo seguinte). A CONFIRMAR antes de ligar.** HeyGen e ElevenLabs receberão rosto e voz: termos de uso para pessoa real e uso com a marca da instituição, uso para treino de modelos, país, prazo de guarda, exclusão a pedido e contrato de operador. Incluir na lista de suboperadores do `dpa-contrato-operacao.md`.
+8. **Avaliação de impacto.** Acrescentar o risco a `avaliacao-de-impacto.md` (uso indevido da imitação, vazamento de biometria, uso além da finalidade) antes de o recurso ir ao ar.
+9. **Idade.** O termo declara 18 anos ou mais; a tela não confere. Menor de idade exigiria regra própria.
+10. **Aviso de IA.** Regra do projeto: os vídeos levam aviso de apresentadores gerados por IA. O aviso ainda não existe no vídeo nem no player; conferir também o que as normas de 2026 exigem (seção 7).
+11. **Política de privacidade e termos.** Os textos públicos falam de alunos. Decidir se a apresentadora recebe aviso de privacidade próprio (o termo faz parte desse papel hoje).
+
+**Para o código** (não feito nesta rodada)
+
+- **Direitos da titular sem conta.** `dados:exportar` e `dados:apagar` trabalham por conta de usuário e não enxergam a captura. Hoje: a equipe exclui pela tela ("Excluir") e, para acesso, mostra as fotos e a voz pela mesma tela. Incluir a captura no `procedimento-direitos-do-titular.md`.
+- **Exclusão da conta de quem registrou.** `presenter_captures.registered_by` e `assets.created_by` apontam para a conta da equipe sem cascata: apagar essa conta falha enquanto houver captura registrada por ela. Decidir entre transferir o registro e anonimizar.
+- **Metadados das fotos.** O navegador regrava a foto em JPEG (sai sem local e aparelho), mas o servidor não reprocessa: um envio direto pela API guarda o arquivo como veio.
+- **Antivírus.** Como nas entregas: só o tipo é conferido.
+- **Rotina de retenção** e **exclusão no fornecedor**: ver itens 5 e 7 e a nota do próximo passo.
+- **Guarda por id** nas rotas que aceitam um arquivo escolhido pelo editor como fundo ou cenário (elas enviam imagem ao HeyGen): recusar assets de captura. As listas já não os mostram.
+
 ## Fontes
 
 - LGPD, Lei 13.709/2018: planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm (arts. 6, 7, 9, 10, 11, 14, 18, 19, 37, 38, 41, 46, 48 conferidos em 01/11/2026).

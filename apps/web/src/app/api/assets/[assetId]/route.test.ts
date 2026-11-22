@@ -16,6 +16,10 @@ const ASSETS: Record<string, Record<string, unknown>> = {
   // documento da equipe que, por engano, tem um aluno como autor mas NÃO é de entrega
   ast_doc_sem_marca: { id: 'ast_doc_sem_marca', workspaceId: 'wsp_1', kind: 'document', mimeType: 'application/pdf', storageProvider: 'memoria', storageKey: 'k4', createdBy: 'usr_aluna', metadata: null },
   ast_legenda: { id: 'ast_legenda', workspaceId: 'wsp_1', kind: 'document', mimeType: 'text/vtt', storageProvider: 'memoria', storageKey: 'k5', createdBy: null, metadata: null },
+  // foto e voz de apresentador real (imagem e áudio comuns no tipo, mas marcados): só quem edita
+  ast_rosto: { id: 'ast_rosto', workspaceId: 'wsp_1', kind: 'image', mimeType: 'image/jpeg', storageProvider: 'memoria', storageKey: 'k7', createdBy: 'usr_autor', metadata: { presenterCapture: { captureId: 'pcap_1', role: 'photo', pose: 'front' } } },
+  ast_voz: { id: 'ast_voz', workspaceId: 'wsp_1', kind: 'audio', mimeType: 'audio/webm', storageProvider: 'memoria', storageKey: 'k8', createdBy: 'usr_autor', metadata: { presenterCapture: { captureId: 'pcap_1', role: 'voice' } } },
+  ast_imagem: { id: 'ast_imagem', workspaceId: 'wsp_1', kind: 'image', mimeType: 'image/jpeg', storageProvider: 'memoria', storageKey: 'k9', createdBy: 'usr_autor', metadata: null },
   ast_video: { id: 'ast_video', workspaceId: 'wsp_1', kind: 'video', mimeType: 'video/mp4', storageProvider: 'memoria', storageKey: 'k6', createdBy: 'usr_autor', metadata: null },
 };
 
@@ -94,5 +98,35 @@ describe('arquivo de entrega: quem lê', () => {
     expect(video.headers.get('content-security-policy')).toBeNull();
     as('usr_autor', 'author');
     expect((await get('ast_fonte')).status).toBe(200);
+  });
+});
+
+describe('foto e voz de apresentador real: só quem edita', () => {
+  it('admin e autor leem, sem cache', async () => {
+    for (const role of ['admin', 'author'] as const) {
+      as(`usr_${role}`, role);
+      for (const id of ['ast_rosto', 'ast_voz']) {
+        const res = await get(id);
+        expect(res.status, `${role} ${id}`).toBe(200);
+        expect(res.headers.get('cache-control')).toBe('private, no-store');
+        expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+      }
+    }
+  });
+
+  it('aluno e revisor recebem 404, embora leiam imagem comum do mesmo workspace', async () => {
+    for (const role of ['student', 'reviewer'] as const) {
+      as(`usr_${role}`, role);
+      expect((await get('ast_rosto')).status, role).toBe(404);
+      expect((await get('ast_voz')).status, role).toBe(404);
+      expect((await get('ast_imagem')).status, role).toBe(200);
+    }
+  });
+
+  it('quem edita em outro workspace recebe 404; sem sessão, 401', async () => {
+    as('usr_admin_fora', 'admin', 'wsp_2');
+    expect((await get('ast_rosto')).status).toBe(404);
+    viewer = null;
+    expect((await get('ast_voz')).status).toBe(401);
   });
 });

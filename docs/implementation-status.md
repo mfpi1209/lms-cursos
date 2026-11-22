@@ -1,6 +1,6 @@
 # Estado da implementação
 
-Atualizado em 2026-10-23 · incremento 1 (fluxo vertical) + assistente de montagem, agente de construção e vídeo por cena. Legenda: **Pronto** = implementado e testado; **Parcial** = funciona com limitações descritas; **Simulado** = existe só como fake explicitamente identificado; **Futuro** = apenas contrato/planejado.
+Atualizado em 2026-11-22 (captura de apresentador real; o restante do cabeçalho é de 2026-10-23) · incremento 1 (fluxo vertical) + assistente de montagem, agente de construção e vídeo por cena. Legenda: **Pronto** = implementado e testado; **Parcial** = funciona com limitações descritas; **Simulado** = existe só como fake explicitamente identificado; **Futuro** = apenas contrato/planejado.
 
 ## Incremento 1 — fluxo vertical
 
@@ -164,6 +164,21 @@ o Claude e sem o Terminal. Ordem de entrega:
 | A16 | **Pré-carga no player**: enquanto um vídeo toca, o navegador já baixa a cena seguinte e as reações da próxima pergunta (sem espera na troca vídeo → pergunta → reação → vídeo) | Feito (31/10) | `video-prefetch.tsx` (até 5 vídeos) |
 | A17 | **Ajuste fino sem regravar** no estúdio: na cena com vídeo dirigido, "Ajuste fino (sem regravar, grátis)" — tirar trecho, tirar a primeira/última frase (corte por palavra, boca sincronizada), trocar o cartão "Pergunta a seguir"; na decisão, "Começar direto no conteúdo" tira a interjeição repetida da reação | Feito (31/10) | Job de mídia `input.kind = 'adjust'` (custo 0, só ffmpeg; roda em modo demo) via `POST /api/courses/:id/media-jobs/adjust`; estado acumulado em `media.adjust`; lógica em `apps/worker/src/adjust.ts` (scripts `ajuste-fino.ts`/`aparar-reacoes.ts` usam o mesmo módulo). Só no modo avançado do editor; falta no storyboard |
 | A18 | **Roteiro sem molde**: abertura do jeito de cada instrutor, sem explicar a plataforma; chamada = fato da situação + a mesma pergunta do bloco (`callFromSituation` quando o roteiro não traz); reações sem interjeição repetida | Feito (31/10) | Prompt do GPT e importador. Falta: QA acusar abertura repetida entre cursos e fato só no texto |
+
+## Apresentador real: captura (2026-11-22)
+
+Para o podcast em vídeo dos cursos (`podcast-cursos/`): guardar fotos e voz de uma pessoa real que autorizou, na interface do estúdio. Só captura; a geração é o passo seguinte ([apresentador-real-proximo-passo.md](apresentador-real-proximo-passo.md)).
+
+| Item | Estado | Notas |
+|---|---|---|
+| Tela única "Apresentador real" em `/estudio/modelos`, ao lado de "Novo instrutor" | Pronto | Nome, 3 a 6 fotos (arquivo ou câmera, com as 5 poses + 1 extra), voz (microfone ou arquivo), termo e salvar no mesmo painel. Verificada no navegador em simulação (`web-seguro`); câmera e microfone exercitados com dispositivos simulados, porque o painel de teste bloqueia os reais |
+| Validações de servidor | Pronto | Aceite antes de tudo e versão do termo; tipo pelos bytes; foto até 5 MB e lado menor ≥ 480 px; voz até 10 MB, só áudio, 10 s a 2 min com duração medida por ffmpeg. 21 testes (`apps/web/src/server/presenter-capture.test.ts`) + 4 do medidor (`media-probe.test.ts`) |
+| Banco | Pronto | `presenter_captures` (migration `0026_apresentador_real`, aditiva); estado `awaiting_generation`; 9 testes com Postgres (`packages/db/test/presenter-captures.test.ts`) |
+| Acesso aos arquivos | Pronto | Só `admin` e `author`; fora da biblioteca de mídia e do reaproveitamento por sha256; sem cache. 3 testes na rota de assets |
+| Lista com "aguardando geração" e exclusão | Pronto | Apaga arquivos, captura, autorização e assets; auditoria sem nome |
+| Gerar avatar (HeyGen) e clonar voz (ElevenLabs) | Futuro | Não implementado; nenhum fornecedor é chamado. Depende de decisões jurídicas e dos termos dos fornecedores (`docs/legal/pendencias.md`, seção 14) |
+| Aviso "apresentadores gerados por IA" no vídeo | Futuro | Não existe ainda no pipeline nem no player |
+| Termo de autorização | Parcial | Texto em rascunho, sem revisão jurídica |
 
 ## Bloqueios externos
 

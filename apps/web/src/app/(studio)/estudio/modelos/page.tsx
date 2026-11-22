@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { getDb, authoring, identity, library } from '@lms/db';
+import { getDb, authoring, identity, library, presenterCaptures } from '@lms/db';
 import { requireStaff } from '@/server/viewer';
 import { LibraryView, type LibraryCourse } from '@/components/studio/library/library-view';
+import { captureDto } from '@/server/presenter-capture';
 
 export const metadata = { title: 'Modelos' };
 export const dynamic = 'force-dynamic';
@@ -14,7 +15,13 @@ export const dynamic = 'force-dynamic';
 export default async function ModelosPage() {
   const viewer = await requireStaff();
   const db = getDb();
-  const [rows, courses] = await Promise.all([library.listTemplates(db, viewer.workspace.id), authoring.listCourses(db, viewer.workspace.id)]);
+  const canEdit = identity.canEdit(viewer.role);
+  const [rows, courses, captures] = await Promise.all([
+    library.listTemplates(db, viewer.workspace.id),
+    authoring.listCourses(db, viewer.workspace.id),
+    // apresentadores reais (fotos e voz de uma pessoa): só para quem edita
+    canEdit ? presenterCaptures.listCaptures(db, viewer.workspace.id) : Promise.resolve([]),
+  ]);
   const templates = rows.map(library.publicTemplate).map((t) => ({ ...t, updatedAt: t.updatedAt.toISOString() }));
   const courseList: LibraryCourse[] = courses.filter((c) => c.status !== 'archived').map((c) => ({ id: c.id, title: c.title }));
   return (
@@ -31,7 +38,7 @@ export default async function ModelosPage() {
           Monte o próximo curso escolhendo peças já aprovadas: um kit junta estúdio, instrutor, voz, marca e direção. Usar um modelo só copia os dados para o rascunho; nenhum vídeo é gerado e nada é cobrado.
         </p>
       </section>
-      <LibraryView templates={templates} courses={courseList} canEdit={identity.canEdit(viewer.role)} />
+      <LibraryView templates={templates} courses={courseList} canEdit={canEdit} captures={captures.map(captureDto)} />
     </div>
   );
 }

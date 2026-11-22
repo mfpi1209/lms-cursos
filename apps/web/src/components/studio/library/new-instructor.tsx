@@ -50,7 +50,7 @@ export interface Status {
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const usd = (n: number) => `US$ ${n.toFixed(2).replace('.', ',')}`;
 
-export function NewInstructorPanel({ templates }: { templates: LibraryItem[] }) {
+export function NewInstructorPanel({ templates, actions }: { templates: LibraryItem[]; /** botões extras ao lado de "Novo instrutor" (ex.: "Apresentador real") */ actions?: React.ReactNode }) {
   const studios = templates.filter((t) => t.kind === 'studio' && (t.data as TemplateDataByKind['studio']).mode === 'zones' && (t.data as TemplateDataByKind['studio']).imageAssetId);
   const voices = templates.filter((t) => t.kind === 'voice');
   const pending = templates.filter((t) => t.kind === 'presenter' && (t.data as TemplateDataByKind['presenter']).creation && (t.data as TemplateDataByKind['presenter']).creation!.status !== 'ready');
@@ -74,9 +74,12 @@ export function NewInstructorPanel({ templates }: { templates: LibraryItem[] }) 
           }}
         />
       ) : (
-        <Button variant="secondary" onClick={() => setOpen(true)} data-testid="new-instructor-open">
-          Novo instrutor
-        </Button>
+        <div className="flex flex-wrap gap-3">
+          <Button variant="secondary" onClick={() => setOpen(true)} data-testid="new-instructor-open">
+            Novo instrutor
+          </Button>
+          {actions}
+        </div>
       )}
     </div>
   );

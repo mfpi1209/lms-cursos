@@ -73,7 +73,19 @@ export interface CourseMaterialMetadata {
   courseId: string;
 }
 
+/**
+ * Foto ou amostra de voz de um apresentador REAL (`presenter_captures`): dado pessoal sensível. Fica fora da biblioteca
+ * de mídia comum (`listAssets`, reaproveitamento por sha256) e só quem edita no workspace lê (rota de assets).
+ */
+export interface PresenterCaptureAssetMetadata {
+  captureId: string;
+  role: 'photo' | 'voice';
+  /** pose da foto (`PRESENTER_CAPTURE_POSES`) */
+  pose?: string;
+}
+
 export interface AssetMetadata {
+  presenterCapture?: PresenterCaptureAssetMetadata;
   courseMaterial?: CourseMaterialMetadata;
   scenery?: SceneryMetadata;
   bumper?: BumperMetadata;

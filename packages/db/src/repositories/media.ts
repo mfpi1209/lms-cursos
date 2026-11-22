@@ -73,14 +73,22 @@ export async function findBumperByHash(db: DbOrTx, workspaceId: string, hash: st
   return row ?? null;
 }
 
+/**
+ * Fotos e voz de apresentador real (`metadata.presenterCapture`) nunca entram na biblioteca de mídia nem no
+ * reaproveitamento por conteúdo: são dado pessoal sensível, com exclusão própria (`presenterCaptures.deleteCapture`).
+ */
+const notPresenterCapture = sql`not (coalesce(${s.assets.metadata}, '{}'::jsonb) ? 'presenterCapture')`;
+
 /** Assets do workspace com este conteúdo (sha256), do mais novo para o mais antigo: reaproveitar em vez de duplicar. */
 export async function findAssetsBySha256(db: DbOrTx, workspaceId: string, sha256: string, kind?: AssetKind) {
-  const where = kind ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256), eq(s.assets.kind, kind)) : and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256));
+  const where = kind
+    ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256), eq(s.assets.kind, kind), notPresenterCapture)
+    : and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256), notPresenterCapture);
   return db.select().from(s.assets).where(where).orderBy(desc(s.assets.createdAt)).limit(20);
 }
 
 export async function listAssets(db: DbOrTx, workspaceId: string, kind?: AssetKind) {
-  const where = kind ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.kind, kind)) : eq(s.assets.workspaceId, workspaceId);
+  const where = kind ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.kind, kind), notPresenterCapture) : and(eq(s.assets.workspaceId, workspaceId), notPresenterCapture);
   return db.select().from(s.assets).where(where).orderBy(desc(s.assets.createdAt)).limit(200);
 }
 

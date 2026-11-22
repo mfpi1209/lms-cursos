@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
-import { NewInstructorPanel } from './new-instructor';
+import { PresenterActions, type CaptureItem } from './presenter-capture';
 
 export interface LibraryItem {
   id: string;
@@ -44,7 +44,7 @@ export interface LibraryCourse {
 const SECTIONS: TemplateKind[] = ['kit', 'presenter', 'studio', 'voice', 'branding', 'direction', 'learner', 'knowledge'];
 const SECTION_HINT: Record<TemplateKind, string> = {
   kit: 'Combinações prontas. Escolha um curso acima e use o kit inteiro de uma vez.',
-  presenter: 'Instrutores com o kit de câmeras de cada estúdio. "Novo instrutor" cria um personagem fictício e as 3 câmeras num estúdio (pago, com orçamento antes).',
+  presenter: 'Instrutores com o kit de câmeras de cada estúdio. "Novo instrutor" cria um personagem fictício e as 3 câmeras num estúdio (pago, com orçamento antes). "Apresentador real" guarda as fotos e a voz de uma pessoa que autorizou (grátis; gerar o avatar é outro passo).',
   studio: 'Cenários aprovados, com a descrição usada nos pedidos de câmera e as zonas.',
   voice: 'Vozes escolhidas, com amostra de uma narração já produzida.',
   branding: "Marca d'água e vinheta. Sem slogan: a marca nunca inventa frase.",
@@ -86,19 +86,23 @@ function resolveLocal(kit: LibraryItem, byKey: Map<string, LibraryItem>): { reso
   }
 }
 
-export function LibraryView({ templates, courses, canEdit }: { templates: LibraryItem[]; courses: LibraryCourse[]; canEdit: boolean }) {
+export function LibraryView({ templates, courses, canEdit, captures = [] }: { templates: LibraryItem[]; courses: LibraryCourse[]; canEdit: boolean; /** apresentadores reais capturados (só chega para quem edita) */ captures?: CaptureItem[] }) {
   const [courseId, setCourseId] = React.useState('');
   const byKey = React.useMemo(() => new Map(templates.map((t) => [t.key, t])), [templates]);
-  const groups = React.useMemo(() => SECTIONS.map((kind) => ({ kind, items: templates.filter((t) => t.kind === kind) })).filter((g) => g.items.length > 0), [templates]);
+  // a seção de instrutores aparece para quem edita mesmo sem nenhum instrutor: é onde fica "Apresentador real"
+  const groups = React.useMemo(() => SECTIONS.map((kind) => ({ kind, items: templates.filter((t) => t.kind === kind) })).filter((g) => g.items.length > 0 || (g.kind === 'presenter' && canEdit)), [templates, canEdit]);
   const course = courses.find((c) => c.id === courseId);
 
   if (!templates.length) {
     return (
-      <div className="panel p-8 text-fg-muted">
-        <p className="font-medium text-fg">A biblioteca ainda está vazia.</p>
-        <p className="mt-2 text-sm">
-          Para montar com o que já foi aprovado (estúdios, Marina, Rafael, vozes, marca, alunos de teste e regras), rode na raiz do projeto: <code className="rounded bg-fg/5 px-1.5 py-0.5">packages/db/src/scripts/biblioteca-modelos.ts</code>. Não gera nada pago.
-        </p>
+      <div className="space-y-6">
+        <div className="panel p-8 text-fg-muted">
+          <p className="font-medium text-fg">A biblioteca ainda está vazia.</p>
+          <p className="mt-2 text-sm">
+            Para montar com o que já foi aprovado (estúdios, Marina, Rafael, vozes, marca, alunos de teste e regras), rode na raiz do projeto: <code className="rounded bg-fg/5 px-1.5 py-0.5">packages/db/src/scripts/biblioteca-modelos.ts</code>. Não gera nada pago.
+          </p>
+        </div>
+        {canEdit && <PresenterActions templates={templates} captures={captures} withNewInstructor={false} />}
       </div>
     );
   }
@@ -129,7 +133,7 @@ export function LibraryView({ templates, courses, canEdit }: { templates: Librar
             <p className="max-w-prose text-sm text-fg-muted">{SECTION_HINT[g.kind]}</p>
           </div>
           {g.kind === 'learner' && <LearnerPanel course={course} />}
-          {g.kind === 'presenter' && canEdit && <NewInstructorPanel templates={templates} />}
+          {g.kind === 'presenter' && canEdit && <PresenterActions templates={templates} captures={captures} />}
           <ul className={cn('grid gap-4', g.kind === 'knowledge' || g.kind === 'kit' ? 'lg:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3')}>
             {g.items.map((t) => (
               <li key={t.id} className="panel flex flex-col gap-4 p-5" data-testid={`template-${t.key}`}>

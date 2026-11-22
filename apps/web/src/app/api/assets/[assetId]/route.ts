@@ -15,6 +15,8 @@ export const runtime = 'nodejs';
  * Documentos (`document`) são só da equipe, com duas exceções: legendas (texto que acompanha o vídeo) e o arquivo de
  * uma ENTREGA de tarefa, que o aluno que o enviou também lê (`submissions.isOwnTaskFile`: enviado por ele, pela rota de
  * entrega). Outro aluno recebe 404, como se o arquivo não existisse.
+ *
+ * Fotos e voz de apresentador real (`metadata.presenterCapture`) são só de quem edita (`admin`, `author`), sem cache.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ assetId: string }> }) {
   try {
@@ -31,6 +33,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ assetId: string
       const ok = material && (await materials.materialReadableBy(getDb(), { assetId: asset.id, courseId: asset.metadata!.courseMaterial!.courseId, userId: viewer.user.id }));
       if (!ok) throw new HttpError(404, 'Mídia não encontrada');
     }
+    // foto ou voz de apresentador real (dado pessoal sensível): só quem edita no workspace; para os demais, não existe
+    const capture = !!asset.metadata?.presenterCapture;
+    if (capture && !identity.canEdit(viewer.role)) throw new HttpError(404, 'Mídia não encontrada');
     const download = new URL(req.url).searchParams.get('download') === '1';
     const storage = await getStorage();
     if (storage.provider !== asset.storageProvider) throw new HttpError(500, 'Storage do asset indisponível neste ambiente');
@@ -41,7 +46,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ assetId: string
       'content-type': isCaptions ? 'text/vtt; charset=utf-8' : asset.mimeType,
       'accept-ranges': 'bytes',
       // arquivo de entrega (enviado por aluno): sem cache; PDF sempre como download (nunca aberto dentro da plataforma)
-      'cache-control': taskFile ? 'private, no-store' : 'private, max-age=3600',
+      'cache-control': taskFile || capture ? 'private, no-store' : 'private, max-age=3600',
       'x-content-type-options': 'nosniff',
       'content-disposition': taskFile && asset.mimeType === 'application/pdf' ? `attachment; filename="entrega-${asset.id}.pdf"` : contentDisposition(asset, download),
     });
