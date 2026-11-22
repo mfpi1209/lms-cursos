@@ -61,7 +61,10 @@ export function LmsSearch() {
     setOpen(false);
     button.current?.focus();
   };
-  const field = 'h-11 w-full bg-transparent text-[15px] text-fg outline-none placeholder:text-fg-muted';
+  // um anel de foco só (o do formulário, em `focus-within`): o campo abre mão do próprio contorno, que o estilo global
+  // de foco desenharia por dentro do anel; e some o "x" nativo do `type="search"`, porque já há o botão "Limpar busca"
+  const field =
+    'h-11 w-full min-w-0 bg-transparent text-[15px] text-fg outline-none! focus-visible:outline-none! placeholder:text-fg-muted [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-cancel-button]:appearance-none';
   return (
     <>
       <form role="search" onSubmit={submit} className="hidden h-11 w-[clamp(220px,22vw,320px)] items-center gap-2 rounded-full border border-line bg-surface pl-4 pr-2 focus-within:border-[var(--dna-focus,var(--im-accent-ink))] focus-within:ring-2 focus-within:ring-[var(--dna-focus,var(--im-accent-ink))] lg:flex" data-testid="search-desktop">
