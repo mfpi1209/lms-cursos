@@ -146,7 +146,7 @@ o Claude e sem o Terminal. Ordem de entrega:
 
 | # | Item | Estado | Pronto quando |
 |---|---|---|---|
-| A1 | **Novo instrutor** em `/estudio/modelos`: descrição → personagem → 3 câmeras no estúdio 6/7/8 → voz da biblioteca → grava presenter + kit | Feito (31/10) | Botão "Novo instrutor": orçamento (4 visuais HeyGen) → "Aprovar e gerar" → progresso por câmera; estado gravado no próprio instrutor (`data.creation`), retomar não paga de novo. API `POST /api/library/instructors` (+ `/:key` para cada passo). Mesma máquina de estados do script (`advanceInstructor`, `@lms/media`). Kit novo copia marca/direção/regras/alunos do kit mais recente do estúdio. Testado só em simulação |
+| A1 | **Novo instrutor** em `/estudio/modelos/instrutores/novo` (até 22/11 ficava dentro de `/estudio/modelos`): descrição → personagem → 3 câmeras no estúdio 6/7/8 → voz da biblioteca → grava presenter + kit | Feito (31/10) | Botão "Novo instrutor": orçamento (4 visuais HeyGen) → "Aprovar e gerar" → progresso por câmera; estado gravado no próprio instrutor (`data.creation`), retomar não paga de novo. API `POST /api/library/instructors` (+ `/:key` para cada passo). Mesma máquina de estados do script (`advanceInstructor`, `@lms/media`). Kit novo copia marca/direção/regras/alunos do kit mais recente do estúdio. Testado só em simulação |
 | A2 | **Importar roteiro GPT** em `/estudio/novo`: `.md` → rascunho cena por cena, com kit e paleta escolhidos | Futuro | Mesmo resultado do `import-markdown-course.ts --kit`; mostra os avisos do formato |
 | A3 | **Paleta do vídeo** (`branding.videoPalette`) nos detalhes do curso, com prévia do véu | Futuro | Clássica/invertida/personalizada; contraste conferido (hoje: script) |
 | A4 | **Teto de gasto** na tela do workspace (`spend_limits.mediaDailyUsd`/`aiDailyUsd`) | Futuro | Só admin; mostra o gasto das últimas 24 h (hoje: SQL) |
@@ -171,11 +171,12 @@ Para o podcast em vídeo dos cursos (`podcast-cursos/`): guardar fotos e voz de 
 
 | Item | Estado | Notas |
 |---|---|---|
-| Tela única "Apresentador real" em `/estudio/modelos`, ao lado de "Novo instrutor" | Pronto | Nome, 3 a 6 fotos (arquivo ou câmera, com as 5 poses + 1 extra), voz (microfone ou arquivo), termo e salvar no mesmo painel. Verificada no navegador em simulação (`web-seguro`); câmera e microfone exercitados com dispositivos simulados, porque o painel de teste bloqueia os reais |
+| Página "Novo apresentador real" (`/estudio/modelos/apresentadores/novo`) | Pronto | Nome, 3 a 6 fotos (arquivo ou câmera, com as 5 poses + 1 extra), voz (microfone ou arquivo), termo e salvar no mesmo painel. Verificada no navegador em simulação (`web-seguro`); câmera e microfone exercitados com dispositivos simulados, porque o painel de teste bloqueia os reais |
 | Validações de servidor | Pronto | Aceite antes de tudo e versão do termo; tipo pelos bytes; foto até 5 MB e lado menor ≥ 480 px; voz até 10 MB, só áudio, 10 s a 2 min com duração medida por ffmpeg. 21 testes (`apps/web/src/server/presenter-capture.test.ts`) + 4 do medidor (`media-probe.test.ts`) |
 | Banco | Pronto | `presenter_captures` (migration `0026_apresentador_real`, aditiva); estado `awaiting_generation`; 9 testes com Postgres (`packages/db/test/presenter-captures.test.ts`) |
 | Acesso aos arquivos | Pronto | Só `admin` e `author`; fora da biblioteca de mídia e do reaproveitamento por sha256; sem cache. 3 testes na rota de assets |
-| Lista com "aguardando geração" e exclusão | Pronto | Apaga arquivos, captura, autorização e assets; auditoria sem nome |
+| Página "Apresentadores reais" (`/estudio/modelos/apresentadores`): lista com "aguardando geração" e exclusão | Pronto | Apaga arquivos, captura, autorização e assets; auditoria sem nome |
+| Modelos em páginas separadas | Pronto | `/estudio/modelos` virou índice (atalhos de criar + uma entrada por tipo, com quantidade); cada tipo tem a sua página (`/estudio/modelos/kits`, `instrutores`, `estudios`, `vozes`, `marca`, `direcao`, `alunos-de-teste`, `regras`); "Novo instrutor" saiu de dentro da lista para `/estudio/modelos/instrutores/novo`. Verificado no navegador em simulação |
 | Gerar avatar (HeyGen) e clonar voz (ElevenLabs) | Futuro | Não implementado; nenhum fornecedor é chamado. Depende de decisões jurídicas e dos termos dos fornecedores (`docs/legal/pendencias.md`, seção 14) |
 | Aviso "apresentadores gerados por IA" no vídeo | Futuro | Não existe ainda no pipeline nem no player |
 | Termo de autorização | Parcial | Texto em rascunho, sem revisão jurídica |

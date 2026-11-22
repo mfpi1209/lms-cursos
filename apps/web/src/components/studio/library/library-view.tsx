@@ -12,7 +12,6 @@ import {
   kitSummary,
   PRESENTER_PRONOUN_LABELS,
   presentationFromKit,
-  TEMPLATE_KIND_LABELS,
   type LearnerOpinion,
   type ResolvedKit,
   type TemplateDataByKind,
@@ -23,7 +22,8 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
-import { PresenterActions, type CaptureItem } from './presenter-capture';
+import { NewInstructorPanel } from './new-instructor';
+import { LIBRARY_BASE } from './sections';
 
 export interface LibraryItem {
   id: string;
@@ -40,18 +40,6 @@ export interface LibraryCourse {
   title: string;
 }
 
-/** Ordem das seções na tela. */
-const SECTIONS: TemplateKind[] = ['kit', 'presenter', 'studio', 'voice', 'branding', 'direction', 'learner', 'knowledge'];
-const SECTION_HINT: Record<TemplateKind, string> = {
-  kit: 'Combinações prontas. Escolha um curso acima e use o kit inteiro de uma vez.',
-  presenter: 'Instrutores com o kit de câmeras de cada estúdio. "Novo instrutor" cria um personagem fictício e as 3 câmeras num estúdio (pago, com orçamento antes). "Apresentador real" guarda as fotos e a voz de uma pessoa que autorizou (grátis; gerar o avatar é outro passo).',
-  studio: 'Cenários aprovados, com a descrição usada nos pedidos de câmera e as zonas.',
-  voice: 'Vozes escolhidas, com amostra de uma narração já produzida.',
-  branding: "Marca d'água e vinheta. Sem slogan: a marca nunca inventa frase.",
-  direction: 'Layout dos cartões e regras de câmera, letreiro e pergunta a seguir.',
-  learner: 'Perfis fictícios do público que fazem o curso e dizem o que acharam. Simulação por regras, sem IA e sem custo.',
-  knowledge: 'O que aprendemos montando os cursos: regras para roteiro, fala, vídeo, câmera, marca e custo.',
-};
 /** Peças que dá para usar sozinhas num curso. */
 const APPLICABLE = new Set<TemplateKind>(['kit', 'voice', 'branding', 'direction']);
 
@@ -86,73 +74,63 @@ function resolveLocal(kit: LibraryItem, byKey: Map<string, LibraryItem>): { reso
   }
 }
 
-export function LibraryView({ templates, courses, canEdit, captures = [] }: { templates: LibraryItem[]; courses: LibraryCourse[]; canEdit: boolean; /** apresentadores reais capturados (só chega para quem edita) */ captures?: CaptureItem[] }) {
+/**
+ * Uma seção da biblioteca (um tipo de modelo) na sua página. `templates` traz a biblioteca inteira porque um kit é
+ * montado a partir das outras peças; só os modelos de `kind` são listados.
+ */
+export function LibraryView({ templates, courses, canEdit, kind }: { templates: LibraryItem[]; courses: LibraryCourse[]; canEdit: boolean; kind: TemplateKind }) {
   const [courseId, setCourseId] = React.useState('');
   const byKey = React.useMemo(() => new Map(templates.map((t) => [t.key, t])), [templates]);
-  // a seção de instrutores aparece para quem edita mesmo sem nenhum instrutor: é onde fica "Apresentador real"
-  const groups = React.useMemo(() => SECTIONS.map((kind) => ({ kind, items: templates.filter((t) => t.kind === kind) })).filter((g) => g.items.length > 0 || (g.kind === 'presenter' && canEdit)), [templates, canEdit]);
+  const items = React.useMemo(() => templates.filter((t) => t.kind === kind), [templates, kind]);
   const course = courses.find((c) => c.id === courseId);
-
-  if (!templates.length) {
-    return (
-      <div className="space-y-6">
-        <div className="panel p-8 text-fg-muted">
-          <p className="font-medium text-fg">A biblioteca ainda está vazia.</p>
-          <p className="mt-2 text-sm">
-            Para montar com o que já foi aprovado (estúdios, Marina, Rafael, vozes, marca, alunos de teste e regras), rode na raiz do projeto: <code className="rounded bg-fg/5 px-1.5 py-0.5">packages/db/src/scripts/biblioteca-modelos.ts</code>. Não gera nada pago.
-          </p>
-        </div>
-        {canEdit && <PresenterActions templates={templates} captures={captures} withNewInstructor={false} />}
-      </div>
-    );
-  }
+  // o curso de destino só interessa onde há o que aplicar (kit, voz, marca, direção) ou simular (alunos de teste)
+  const needsCourse = (APPLICABLE.has(kind) && canEdit) || kind === 'learner';
 
   return (
-    <div className="space-y-12">
-      <section className="panel z-20 flex flex-col gap-3 p-4 sm:p-5 xl:sticky xl:top-[84px] xl:flex-row xl:items-center xl:gap-4" aria-label="Curso de destino">
-        <label htmlFor="lib-course" className="shrink-0 text-sm font-medium">Usar no curso</label>
-        <Select id="lib-course" value={courseId} onChange={(e) => setCourseId(e.target.value)} className="xl:max-w-md" data-testid="library-course">
-          <option value="">Escolha um curso…</option>
-          {courses.map((c) => (
-            <option key={c.id} value={c.id}>{c.title}</option>
-          ))}
-        </Select>
-        <nav aria-label="Seções da biblioteca" className="-mx-1 flex flex-wrap gap-x-1 xl:ml-auto">
-          {groups.map((g) => (
-            <a key={g.kind} href={`#modelos-${g.kind}`} className="inline-flex min-h-11 items-center rounded-lg px-2.5 text-sm text-fg-muted hover:bg-fg/5 hover:text-fg">
-              {TEMPLATE_KIND_LABELS[g.kind]} <span className="ml-1 text-fg-faint">{g.items.length}</span>
-            </a>
-          ))}
-        </nav>
-      </section>
-
-      {groups.map((g) => (
-        <section key={g.kind} id={`modelos-${g.kind}`} aria-labelledby={`modelos-${g.kind}-h`} className="scroll-mt-28 space-y-4 xl:scroll-mt-48">
-          <div className="space-y-1">
-            <h2 id={`modelos-${g.kind}-h`} className="text-2xl">{TEMPLATE_KIND_LABELS[g.kind]}</h2>
-            <p className="max-w-prose text-sm text-fg-muted">{SECTION_HINT[g.kind]}</p>
-          </div>
-          {g.kind === 'learner' && <LearnerPanel course={course} />}
-          {g.kind === 'presenter' && canEdit && <PresenterActions templates={templates} captures={captures} />}
-          <ul className={cn('grid gap-4', g.kind === 'knowledge' || g.kind === 'kit' ? 'lg:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3')}>
-            {g.items.map((t) => (
-              <li key={t.id} className="panel flex flex-col gap-4 p-5" data-testid={`template-${t.key}`}>
-                <header className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="font-display text-lg font-semibold leading-tight">{t.name}</h3>
-                  </div>
-                  <p className="font-mono text-xs text-fg-faint">{t.key}</p>
-                  {t.description && <p className="text-sm text-fg-muted">{t.description}</p>}
-                </header>
-                <div className="flex-1 text-sm">
-                  <TemplateBody item={t} byKey={byKey} />
-                </div>
-                {APPLICABLE.has(t.kind) && canEdit && <ApplyButton item={t} course={course} byKey={byKey} />}
-              </li>
+    <div className="space-y-6">
+      {needsCourse && items.length > 0 && (
+        <section className="panel flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 sm:p-5" aria-label="Curso de destino">
+          <label htmlFor="lib-course" className="shrink-0 text-sm font-medium">Usar no curso</label>
+          <Select id="lib-course" value={courseId} onChange={(e) => setCourseId(e.target.value)} className="sm:max-w-md" data-testid="library-course">
+            <option value="">Escolha um curso…</option>
+            {courses.map((c) => (
+              <option key={c.id} value={c.id}>{c.title}</option>
             ))}
-          </ul>
+          </Select>
         </section>
-      ))}
+      )}
+      {kind === 'learner' && items.length > 0 && <LearnerPanel course={course} />}
+      {/* instrutores ainda em geração: o progresso continua aqui; criar um novo tem página própria */}
+      {kind === 'presenter' && canEdit && <NewInstructorPanel templates={templates} mode="pending" />}
+      {items.length === 0 ? (
+        <div className="panel p-8 text-fg-muted" data-testid="library-empty">
+          <p className="font-medium text-fg">Nada aqui ainda.</p>
+          {templates.length === 0 && (
+            <p className="mt-2 text-sm">
+              Para montar com o que já foi aprovado (estúdios, Marina, Rafael, vozes, marca, alunos de teste e regras), rode na raiz do projeto: <code className="rounded bg-fg/5 px-1.5 py-0.5">packages/db/src/scripts/biblioteca-modelos.ts</code>. Não gera nada pago.
+            </p>
+          )}
+          <Link href={LIBRARY_BASE} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Voltar aos modelos</Link>
+        </div>
+      ) : (
+        <ul className={cn('grid gap-4', kind === 'knowledge' || kind === 'kit' ? 'lg:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3')}>
+          {items.map((t) => (
+            <li key={t.id} className="panel flex flex-col gap-4 p-5" data-testid={`template-${t.key}`}>
+              <header className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-lg font-semibold leading-tight">{t.name}</h2>
+                </div>
+                <p className="font-mono text-xs text-fg-faint">{t.key}</p>
+                {t.description && <p className="text-sm text-fg-muted">{t.description}</p>}
+              </header>
+              <div className="flex-1 text-sm">
+                <TemplateBody item={t} byKey={byKey} />
+              </div>
+              {APPLICABLE.has(t.kind) && canEdit && <ApplyButton item={t} course={course} byKey={byKey} />}
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

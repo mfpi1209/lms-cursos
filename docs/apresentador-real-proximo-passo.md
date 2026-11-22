@@ -4,13 +4,18 @@ Nota de 22/11/2026. Origem: podcast em vídeo dos cursos com apresentadores gera
 
 ## O que existe (incremento "só captura")
 
-Tela única em `/estudio/modelos` › Instrutores › **Apresentador real**, ao lado de "Novo instrutor". Em um painel só: nome, de 3 a 6 fotos (arquivo ou câmera), amostra de voz (microfone ou arquivo), termo de autorização e "Salvar". O apresentador salvo aparece na mesma seção como **aguardando geração**, com "Excluir".
+Duas páginas no estúdio, dentro de Modelos:
+
+- **Criar:** `/estudio/modelos/apresentadores/novo`. Um painel só: nome, de 3 a 6 fotos (arquivo ou câmera), amostra de voz (microfone ou arquivo), termo de autorização e "Salvar". Ao salvar, vai para a lista.
+- **Existentes:** `/estudio/modelos/apresentadores`. Cada apresentador com as fotos, a voz, quem autorizou, o estado **aguardando geração** e "Excluir".
+
+O índice `/estudio/modelos` tem os atalhos "Novo apresentador real" e "Apresentadores reais".
 
 Nada aqui chama HeyGen ou ElevenLabs e nada é cobrado. A trava `ALLOW_PAID_PROVIDERS` e os tetos de gasto não foram tocados.
 
 | Peça | Onde |
 | --- | --- |
-| Tela | `apps/web/src/components/studio/library/presenter-capture.tsx` |
+| Páginas | `apps/web/src/app/(studio)/estudio/modelos/apresentadores/` (lista) e `.../apresentadores/novo/` (criar); componentes em `apps/web/src/components/studio/library/presenter-capture.tsx` |
 | Rotas | `GET/POST /api/library/presenter-captures`, `DELETE /api/library/presenter-captures/:id` (só `admin` e `author`) |
 | Conferências e gravação | `apps/web/src/server/presenter-capture.ts`; medição com ffmpeg em `apps/web/src/server/media-probe.ts` |
 | Banco | tabela `presenter_captures` (migration `0026_apresentador_real`), repositório `packages/db/src/repositories/presenter-captures.ts` |

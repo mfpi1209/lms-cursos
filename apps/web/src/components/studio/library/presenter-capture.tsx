@@ -1,17 +1,18 @@
 'use client';
 
 import * as React from 'react';
+import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PRESENTER_CONSENT_TERM } from '@/lib/legal/presenter-consent';
 import { Badge } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Checkbox, Field, fieldHintId, Input } from '@/components/ui/input';
-import { NewInstructorPanel } from './new-instructor';
-import type { LibraryItem } from './library-view';
+import { REAL_PRESENTERS_PATH } from './sections';
 
 /**
- * "Apresentador real": uma tela só para guardar as fotos do rosto e a amostra de voz de uma pessoa que autorizou.
+ * "Apresentador real": criar numa página (`PresenterCaptureCreate`), ver os existentes em outra (`PresenterCaptureList`).
+ * O formulário é um painel só, para guardar as fotos do rosto e a amostra de voz de uma pessoa que autorizou.
  * Fotos por arquivo ou pela câmera, voz gravada no microfone ou por arquivo, o termo e "Salvar". Nada aqui chama
  * fornecedor nem é cobrado: o apresentador fica "aguardando geração" (gerar o avatar e a voz é o passo seguinte).
  * As regras de verdade (tipo, tamanho, duração, aceite) são do servidor; a tela só adianta o aviso.
@@ -56,35 +57,38 @@ const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.mes
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-/** Seção de instrutores da biblioteca: "Novo instrutor" (fictício, pago) e "Apresentador real" (captura, grátis) lado a lado. */
-export function PresenterActions({ templates, captures, withNewInstructor = true }: { templates: LibraryItem[]; captures: CaptureItem[]; withNewInstructor?: boolean }) {
-  const [open, setOpen] = React.useState(false);
-  const [items, setItems] = React.useState(captures);
-  const openButton = !open && (
-    <Button variant="secondary" onClick={() => setOpen(true)} data-testid="presenter-capture-open">
-      Apresentador real
-    </Button>
-  );
+/** Página "Novo apresentador real": só o formulário. Ao salvar, vai para a lista. */
+export function PresenterCaptureCreate() {
+  const router = useRouter();
   return (
-    <div className="space-y-4">
-      {withNewInstructor ? <NewInstructorPanel templates={templates} actions={openButton} /> : openButton}
-      {open && (
-        <CaptureForm
-          onCancel={() => setOpen(false)}
-          onSaved={(c) => {
-            setItems((prev) => [c, ...prev]);
-            setOpen(false);
-          }}
-        />
-      )}
-      {items.length > 0 && (
-        <ul className="grid gap-4 lg:grid-cols-2" aria-label="Apresentadores reais" data-testid="presenter-capture-list">
-          {items.map((c) => (
-            <CaptureCard key={c.id} item={c} onDeleted={() => setItems((prev) => prev.filter((x) => x.id !== c.id))} />
-          ))}
-        </ul>
-      )}
-    </div>
+    <CaptureForm
+      onCancel={() => router.push(REAL_PRESENTERS_PATH)}
+      onSaved={() => {
+        router.push(REAL_PRESENTERS_PATH);
+        router.refresh();
+      }}
+    />
+  );
+}
+
+/** Página "Apresentadores reais": os que já foram capturados, com o estado e a exclusão. */
+export function PresenterCaptureList({ captures }: { captures: CaptureItem[] }) {
+  const [items, setItems] = React.useState(captures);
+  React.useEffect(() => setItems(captures), [captures]);
+  if (!items.length) {
+    return (
+      <div className="panel p-8 text-fg-muted" data-testid="presenter-capture-empty">
+        <p className="font-medium text-fg">Nenhum apresentador real ainda.</p>
+        <p className="mt-2 max-w-prose text-sm">Para criar um, você precisa de 3 a 6 fotos do rosto, uma gravação de voz de 10 s a 2 min e a autorização da pessoa.</p>
+      </div>
+    );
+  }
+  return (
+    <ul className="grid gap-4 lg:grid-cols-2" aria-label="Apresentadores reais" data-testid="presenter-capture-list">
+      {items.map((c) => (
+        <CaptureCard key={c.id} item={c} onDeleted={() => setItems((prev) => prev.filter((x) => x.id !== c.id))} />
+      ))}
+    </ul>
   );
 }
 
@@ -344,14 +348,7 @@ function CaptureForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (c:
 
   const id = (s: string) => `pc-${s}`;
   return (
-    <section className="panel space-y-7 p-5 sm:p-6" aria-labelledby="pc-title" data-testid="presenter-capture-form">
-      <div className="space-y-1">
-        <h3 id="pc-title" className="font-display text-xl font-semibold">Apresentador real</h3>
-        <p className="max-w-prose text-sm text-fg-muted">
-          Fotos do rosto e uma amostra de voz de uma pessoa que autorizou. Aqui só guardamos: nada é enviado a fornecedor nem cobrado. Gerar o avatar e a voz é o passo seguinte, com orçamento antes.
-        </p>
-      </div>
-
+    <section className="panel space-y-7 p-5 sm:p-6" aria-label="Novo apresentador real" data-testid="presenter-capture-form">
       <div className="max-w-sm">
         <Field label="Nome no vídeo" htmlFor={id('name')} required>
           <Input id={id('name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" placeholder="Ex.: Nanda" />
@@ -362,7 +359,7 @@ function CaptureForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (c:
       <div className="space-y-3" role="group" aria-labelledby="pc-photos-h">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h4 id="pc-photos-h" className="font-medium">Fotos <span className="text-sm font-normal text-fg-muted">({count} de 6, mínimo 3)</span></h4>
+            <h2 id="pc-photos-h" className="font-display text-lg font-semibold">Fotos <span className="text-sm font-normal text-fg-muted">({count} de 6, mínimo 3)</span></h2>
             <p className="max-w-prose text-sm text-fg-muted">Só a pessoa no quadro, rosto iluminado e sem nada cobrindo (óculos escuros, boné, máscara, cabelo no rosto).</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -449,7 +446,7 @@ function CaptureForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (c:
       {/* Voz */}
       <div className="space-y-3" role="group" aria-labelledby="pc-voice-h">
         <div>
-          <h4 id="pc-voice-h" className="font-medium">Voz <span className="text-sm font-normal text-fg-muted">(de 10 s a 2 min)</span></h4>
+          <h2 id="pc-voice-h" className="font-display text-lg font-semibold">Voz <span className="text-sm font-normal text-fg-muted">(de 10 s a 2 min)</span></h2>
           <p className="max-w-prose text-sm text-fg-muted">Lugar silencioso, tom de conversa, sem música nem outra pessoa falando.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -502,7 +499,7 @@ function CaptureForm({ onCancel, onSaved }: { onCancel: () => void; onSaved: (c:
       {/* Autorização */}
       <div className="space-y-4 rounded-xl border border-line p-4" role="group" aria-labelledby="pc-consent-h">
         <div>
-          <h4 id="pc-consent-h" className="font-medium">{PRESENTER_CONSENT_TERM.title}</h4>
+          <h2 id="pc-consent-h" className="font-display text-lg font-semibold">{PRESENTER_CONSENT_TERM.title}</h2>
           <p className="text-xs text-fg-faint">Versão {PRESENTER_CONSENT_TERM.version}</p>
         </div>
         <div className="max-h-44 space-y-2 overflow-y-auto rounded-lg bg-fg/5 px-3 py-2 text-sm text-fg-muted" tabIndex={0} role="document" aria-label="Texto do termo de autorização" data-testid="presenter-capture-term">
@@ -550,7 +547,7 @@ function CaptureCard({ item, onDeleted }: { item: CaptureItem; onDeleted: () => 
   return (
     <li className="panel space-y-4 p-5" data-testid={`presenter-capture-${item.id}`}>
       <header className="flex flex-wrap items-center gap-2">
-        <h3 className="font-display text-lg font-semibold leading-tight">{item.name}</h3>
+        <h2 className="font-display text-lg font-semibold leading-tight">{item.name}</h2>
         <Badge tone={item.status === 'ready' ? 'success' : item.status === 'failed' ? 'danger' : 'warning'}>{STATUS_LABEL[item.status]}</Badge>
         <span className="text-xs text-fg-faint">pessoa real</span>
       </header>
