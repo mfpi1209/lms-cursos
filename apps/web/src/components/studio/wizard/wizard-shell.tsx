@@ -30,6 +30,12 @@ import { PromptChips, WIZARD_STEP_CHIPS } from '@/components/studio/assistant/pr
 /** Nome do parâmetro que abre o assistente num passo (`/montar?passo=apresentacao`). */
 export const STEP_PARAM = 'passo';
 
+/**
+ * Passos que precisam da largura toda (galerias, prévia ao lado dos controles): o conteúdo não fica preso a
+ * `max-w-3xl` e a "Próxima ação" vai para a faixa acima do passo em vez da coluna da direita.
+ */
+export const WIDE_STEPS: ReadonlySet<WizardStep> = new Set<WizardStep>(['apresentacao']);
+
 export function WizardShell({ courseId, canPublish }: { courseId: string; canPublish: boolean }) {
   return (
     <SourcesProvider courseId={courseId}>
@@ -114,9 +120,12 @@ function Shell({ courseId, canPublish }: { courseId: string; canPublish: boolean
   const total = WIZARD_STEPS.length;
   const nextMeta = stepAt(idx + 1) ? STEP_META[stepAt(idx + 1)!] : null;
   const status = stepStatus(current, doc, ctx);
+  const wide = WIDE_STEPS.has(current);
 
   return (
-    <div className="space-y-8" data-testid="wizard">
+    // passo largo: em telas grandes o assistente sai do limite de 80rem do estúdio (margem negativa, sem `transform`,
+    // para não virar referência de elementos `fixed`) e ocupa até 112rem, sempre com folga de 2rem de cada lado
+    <div className={cn('space-y-8', wide && 'min-[1340px]:mx-[calc((77rem_-_min(100vw_-_4rem,112rem))_/_2)]')} data-testid="wizard">
       <AssistantScope context={{ screen: 'wizard', step: current }} />
       <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
         <nav aria-label="Trilha de navegação" className="min-w-0 text-fg-faint">
@@ -132,7 +141,7 @@ function Shell({ courseId, canPublish }: { courseId: string; canPublish: boolean
         </div>
       </div>
 
-      <div className="grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[240px_minmax(0,1fr)_300px] xl:gap-12">
+      <div className={cn('grid gap-10 lg:grid-cols-[240px_minmax(0,1fr)] xl:gap-12', !wide && 'xl:grid-cols-[240px_minmax(0,1fr)_300px]')}>
         {/* Trilha vertical (desktop) */}
         <nav aria-label="Passos da montagem" className="hidden lg:block">
           <ol className="sticky top-28">
@@ -170,7 +179,7 @@ function Shell({ courseId, canPublish }: { courseId: string; canPublish: boolean
         </nav>
 
         {/* Conteúdo */}
-        <div className="min-w-0 max-w-3xl space-y-8">
+        <div className={cn('min-w-0 space-y-8', !wide && 'max-w-3xl')}>
           {/* Trilha compacta (celular/tablet) */}
           <div className="space-y-3 lg:hidden">
             <TrailStrip doc={doc} ctx={ctx} current={current} onSelect={goTo} reachableIndex={reachable} />
@@ -187,12 +196,12 @@ function Shell({ courseId, canPublish }: { courseId: string; canPublish: boolean
             </div>
           </div>
 
-          {/* Próxima ação em faixa (abaixo de xl; em xl vira a coluna da direita) */}
-          <NextActionCard action={action} onGo={(a) => goTo(a.step)} variant="strip" className="xl:hidden" />
+          {/* Próxima ação em faixa (abaixo de xl; em xl vira a coluna da direita, menos nos passos largos) */}
+          <NextActionCard action={action} onGo={(a) => goTo(a.step)} variant="strip" className={wide ? undefined : 'xl:hidden'} />
 
           <StepHeader ref={headingRef} step={current} status={status} />
 
-          <div key={current} className="panel rise p-6 sm:p-10">
+          <div key={current} className={cn('panel rise', wide ? 'p-4 sm:p-6 lg:p-8' : 'p-6 sm:p-10')}>
             {current === 'tema' && <StepTema />}
             {current === 'conteudo' && <StepConteudo />}
             {current === 'estrutura' && <StepEstrutura />}
@@ -232,12 +241,14 @@ function Shell({ courseId, canPublish }: { courseId: string; canPublish: boolean
           </footer>
         </div>
 
-        {/* Coluna da direita (desktop largo): próxima ação */}
-        <aside className="hidden xl:block">
-          <div className="sticky top-28 space-y-4">
-            <NextActionCard action={action} onGo={(a) => goTo(a.step)} variant="rail" />
-          </div>
-        </aside>
+        {/* Coluna da direita (desktop largo): próxima ação; os passos largos usam a faixa acima */}
+        {!wide && (
+          <aside className="hidden xl:block">
+            <div className="sticky top-28 space-y-4">
+              <NextActionCard action={action} onGo={(a) => goTo(a.step)} variant="rail" />
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );

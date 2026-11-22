@@ -7,13 +7,10 @@ import {
   AUDIENCE_PROFILE_LABELS,
   AUDIENCE_TRAIT_LABELS,
   CAMERA_ZONE_LABELS,
-  KitError,
   KNOWLEDGE_AREA_LABELS,
   kitSummary,
   PRESENTER_PRONOUN_LABELS,
-  presentationFromKit,
   type LearnerOpinion,
-  type ResolvedKit,
   type TemplateDataByKind,
   type TemplateKind,
 } from '@lms/course-schema';
@@ -24,17 +21,9 @@ import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/input';
 import { NewInstructorPanel } from './new-instructor';
 import { LIBRARY_BASE } from './sections';
+import { resolveKitLocal, type LibraryItem } from './kit-cards';
 
-export interface LibraryItem {
-  id: string;
-  kind: TemplateKind;
-  key: string;
-  name: string;
-  description: string;
-  data: Record<string, unknown>;
-  previewUrl: string | null;
-  updatedAt: string;
-}
+export type { LibraryItem };
 export interface LibraryCourse {
   id: string;
   title: string;
@@ -44,35 +33,6 @@ export interface LibraryCourse {
 const APPLICABLE = new Set<TemplateKind>(['kit', 'voice', 'branding', 'direction']);
 
 const zoneShort = (z?: string) => (z === 'left' ? 'esquerda' : z === 'right' ? 'direita' : z === 'center' ? '3/4' : '');
-
-type Piece<K extends TemplateKind> = { key: string; name: string; data: TemplateDataByKind[K] };
-
-/** Kit montado no navegador a partir da lista (mesma função pura do servidor). */
-function resolveLocal(kit: LibraryItem, byKey: Map<string, LibraryItem>): { resolved?: ResolvedKit; error?: string } {
-  const d = kit.data as TemplateDataByKind['kit'];
-  const get = <K extends TemplateKind>(key: string | undefined, kind: K): Piece<K> | undefined => {
-    if (!key) return undefined;
-    const t = byKey.get(key);
-    if (!t || t.kind !== kind) throw new KitError(`falta "${key}" na biblioteca`);
-    return { key: t.key, name: t.name, data: t.data as TemplateDataByKind[K] };
-  };
-  try {
-    const resolved: ResolvedKit = {
-      kit: { key: kit.key, name: kit.name, data: d },
-      studio: get(d.studioKey, 'studio')!,
-      presenter: get(d.presenterKey, 'presenter')!,
-      voice: get(d.voiceKey, 'voice'),
-      branding: get(d.brandingKey, 'branding'),
-      direction: get(d.directionKey, 'direction'),
-      knowledge: (d.knowledgeKeys ?? []).map((k) => get(k, 'knowledge')!),
-      learners: (d.learnerKeys ?? []).map((k) => get(k, 'learner')!),
-    };
-    presentationFromKit(resolved);
-    return { resolved };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e) };
-  }
-}
 
 /**
  * Uma seção da biblioteca (um tipo de modelo) na sua página. `templates` traz a biblioteca inteira porque um kit é
@@ -138,7 +98,7 @@ export function LibraryView({ templates, courses, canEdit, kind }: { templates: 
 function TemplateBody({ item, byKey }: { item: LibraryItem; byKey: Map<string, LibraryItem> }) {
   switch (item.kind) {
     case 'kit': {
-      const { resolved, error } = resolveLocal(item, byKey);
+      const { resolved, error } = resolveKitLocal(item, byKey);
       if (error) return <p className="rounded-lg border border-paid/30 bg-paid-soft px-3 py-2 text-fg">Incompleto: {error}</p>;
       return (
         <ul className="space-y-1 text-fg-muted">
@@ -287,7 +247,7 @@ function TemplateBody({ item, byKey }: { item: LibraryItem; byKey: Map<string, L
 function ApplyButton({ item, course, byKey }: { item: LibraryItem; course?: LibraryCourse; byKey: Map<string, LibraryItem> }) {
   const [step, setStep] = React.useState<'idle' | 'confirm' | 'busy'>('idle');
   const [result, setResult] = React.useState<{ ok: boolean; text: string; changes?: string[] } | null>(null);
-  const blocked = item.kind === 'kit' ? resolveLocal(item, byKey).error : undefined;
+  const blocked = item.kind === 'kit' ? resolveKitLocal(item, byKey).error : undefined;
   React.useEffect(() => {
     setStep('idle');
     setResult(null);
