@@ -8,7 +8,6 @@ import {
   AUDIENCE_TRAIT_LABELS,
   CAMERA_ZONE_LABELS,
   KNOWLEDGE_AREA_LABELS,
-  kitSummary,
   PRESENTER_PRONOUN_LABELS,
   type LearnerOpinion,
   type TemplateDataByKind,
@@ -22,6 +21,7 @@ import { Select } from '@/components/ui/input';
 import { NewInstructorPanel } from './new-instructor';
 import { LIBRARY_BASE } from './sections';
 import { resolveKitLocal, type LibraryItem } from './kit-cards';
+import { CameraThumbs, DetailRow, Details, KitCardBody, Portrait, RealPersonBadge, StudioImage, VoiceSample, cameraLabel, kitParts } from './library-visuals';
 
 export type { LibraryItem };
 export interface LibraryCourse {
@@ -31,6 +31,9 @@ export interface LibraryCourse {
 
 /** Peças que dá para usar sozinhas num curso. */
 const APPLICABLE = new Set<TemplateKind>(['kit', 'voice', 'branding', 'direction']);
+
+/** Tipos cujo cartão começa pela imagem (o corpo desenha o título). */
+const VISUAL_HEADER = new Set<TemplateKind>(['kit', 'presenter', 'studio']);
 
 const zoneShort = (z?: string) => (z === 'left' ? 'esquerda' : z === 'right' ? 'direita' : z === 'center' ? '3/4' : '');
 
@@ -73,16 +76,19 @@ export function LibraryView({ templates, courses, canEdit, kind }: { templates: 
           <Link href={LIBRARY_BASE} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline">Voltar aos modelos</Link>
         </div>
       ) : (
-        <ul className={cn('grid gap-4', kind === 'knowledge' || kind === 'kit' ? 'lg:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3')}>
+        <ul className={cn('grid grid-cols-1 gap-4', kind === 'knowledge' ? 'lg:grid-cols-2' : 'md:grid-cols-2 xl:grid-cols-3')}>
           {items.map((t) => (
-            <li key={t.id} className="panel flex flex-col gap-4 p-5" data-testid={`template-${t.key}`}>
-              <header className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-lg font-semibold leading-tight">{t.name}</h2>
-                </div>
-                <p className="font-mono text-xs text-fg-faint">{t.key}</p>
-                {t.description && <p className="text-sm text-fg-muted">{t.description}</p>}
-              </header>
+            <li key={t.id} className="panel flex min-w-0 flex-col gap-4 p-4 sm:p-5" data-testid={`template-${t.key}`}>
+              {/* kits, instrutores e estúdios têm cabeçalho visual próprio; a chave técnica fica em "Detalhes" */}
+              {!VISUAL_HEADER.has(t.kind) && (
+                <header className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-display text-lg font-semibold leading-tight">{t.name}</h2>
+                  </div>
+                  <p className="font-mono text-xs text-fg-faint">{t.key}</p>
+                  {t.description && <p className="text-sm text-fg-muted">{t.description}</p>}
+                </header>
+              )}
               <div className="flex-1 text-sm">
                 <TemplateBody item={t} byKey={byKey} />
               </div>
@@ -98,47 +104,52 @@ export function LibraryView({ templates, courses, canEdit, kind }: { templates: 
 function TemplateBody({ item, byKey }: { item: LibraryItem; byKey: Map<string, LibraryItem> }) {
   switch (item.kind) {
     case 'kit': {
-      const { resolved, error } = resolveKitLocal(item, byKey);
-      if (error) return <p className="rounded-lg border border-paid/30 bg-paid-soft px-3 py-2 text-fg">Incompleto: {error}</p>;
-      return (
-        <ul className="space-y-1 text-fg-muted">
-          {kitSummary(resolved!).map((l) => (
-            <li key={l}>{l}</li>
-          ))}
-        </ul>
-      );
+      const { error } = resolveKitLocal(item, byKey);
+      return <KitCardBody item={item} parts={kitParts(item, byKey)} error={error} />;
     }
     case 'presenter': {
       const d = item.data as TemplateDataByKind['presenter'];
+      const allCams = d.cameraKits.flatMap((k) => k.cameras);
+      const portrait = item.previewUrl ?? d.previewUrl ?? (allCams.find((c) => c.zone === 'center' && c.previewUrl) ?? allCams.find((c) => c.previewUrl))?.previewUrl;
+      const voiceItem = d.voiceKey ? byKey.get(d.voiceKey) : undefined;
+      const voiceData = voiceItem?.kind === 'voice' ? (voiceItem.data as TemplateDataByKind['voice']) : undefined;
+      const voiceName = `${d.voice.voiceName ?? voiceData?.voiceName ?? d.voice.voiceId}${d.realPerson ? ' (clonada)' : ''}`;
       return (
-        <div className="space-y-3">
-          <div className="flex items-center gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent-fill text-base font-bold text-accent-fill-fg" aria-hidden="true">{d.name[0]}</span>
-            <p>
-              <span className="font-medium">{d.name}</span> · {d.role}
-              <br />
-              <span className="text-fg-muted">Pronome: {PRESENTER_PRONOUN_LABELS[d.pronoun]} · Voz: {d.voice.voiceName ?? d.voice.voiceId}{d.realPerson ? ' (clonada)' : ''}</span>
-            </p>
+        <div className="space-y-4">
+          <div className="flex gap-3">
+            <Portrait src={portrait} name={d.name} className="aspect-[3/4] w-28 shrink-0 sm:w-32" />
+            <div className="min-w-0 flex-1 space-y-1">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <h2 className="break-words font-display text-lg font-semibold leading-tight">{d.name}</h2>
+                {d.realPerson && <RealPersonBadge testId={`presenter-real-${item.key}`} />}
+              </div>
+              <p className="text-fg-muted">{d.role}</p>
+              <p className="text-xs text-fg-faint">{item.name !== d.name ? `${item.name} · ` : ''}Pronome: {PRESENTER_PRONOUN_LABELS[d.pronoun]}</p>
+            </div>
           </div>
+          <VoiceSample name={voiceName} src={voiceItem?.previewUrl ?? voiceData?.sampleUrl} />
           {d.realPerson && (
             <p className="rounded-lg bg-paid-soft px-3 py-2 text-xs">
               Pessoa real, com autorização registrada. Avatar e voz gerados por IA: os vídeos levam o aviso de apresentador gerado por IA. Para apagar, use a página de apresentadores reais.
             </p>
           )}
           {d.cameraKits.map((k) => (
-            <div key={k.studioKey}>
+            <div key={k.studioKey} className="space-y-1.5">
               <p className="text-xs font-medium uppercase tracking-wide text-fg-faint">{byKey.get(k.studioKey)?.name ?? k.studioKey}</p>
-              <ul className="mt-1 flex flex-wrap gap-1.5">
-                {k.cameras.map((c) => (
-                  <li key={c.id} className="rounded-full border border-line px-2.5 py-1 text-xs" title={c.zone ? CAMERA_ZONE_LABELS[c.zone] : c.name}>
-                    {c.zone ? zoneShort(c.zone) : c.name} <span className="font-mono text-fg-faint">{c.id}</span>
-                    {(c.status ?? 'ready') !== 'ready' && <span className="ml-1 text-paid">({c.status})</span>}
-                  </li>
-                ))}
-              </ul>
+              <CameraThumbs cameras={k.cameras} />
             </div>
           ))}
           {!d.cameraKits.length && <p className="text-fg-muted">Ainda sem câmeras em estúdio (gerar é pago e pede aprovação).</p>}
+          <Details testId={`presenter-details-${item.key}`}>
+            <DetailRow label="Chave" mono>{item.key}</DetailRow>
+            {item.description && <DetailRow label="Descrição">{item.description}</DetailRow>}
+            <DetailRow label="Voz" mono>{d.voice.provider === 'elevenlabs' ? 'ElevenLabs' : 'HeyGen'} · {d.voice.voiceId}</DetailRow>
+            {d.cameraKits.map((k) => (
+              <DetailRow key={k.studioKey} label={`Câmeras em ${byKey.get(k.studioKey)?.name ?? k.studioKey}`} mono>
+                {k.cameras.map((c) => `${c.id}${c.zone ? ` (${cameraLabel(c)})` : ''}${(c.status ?? 'ready') !== 'ready' ? ` [${c.status}]` : ''}`).join(', ')}
+              </DetailRow>
+            ))}
+          </Details>
         </div>
       );
     }
@@ -146,34 +157,34 @@ function TemplateBody({ item, byKey }: { item: LibraryItem; byKey: Map<string, L
       const d = item.data as TemplateDataByKind['studio'];
       return (
         <div className="space-y-3">
-          {item.previewUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={item.previewUrl} alt={`Cenário: ${item.name}`} className="aspect-video w-full rounded-xl border border-line object-cover" loading="lazy" />
-          ) : (
-            <div className="grid aspect-video w-full place-items-center rounded-xl border border-dashed border-line text-xs text-fg-faint">Sem imagem no workspace</div>
-          )}
-          <p className="text-fg-muted">
-            {d.mode === 'zones' ? `Estúdio com zonas: ${d.zones.map(zoneShort).join(', ')}` : 'Fundo atrás da instrutora recortada'}
-          </p>
-          <p className="rounded-lg bg-fg/5 px-3 py-2 font-mono text-xs text-fg-muted">{d.sceneryPrompt}</p>
-          {d.framingNotes && <p className="text-xs text-fg-faint">{d.framingNotes}</p>}
+          <StudioImage src={item.previewUrl} name={item.name} className="aspect-video w-full" />
+          <div className="space-y-1">
+            <h2 className="font-display text-lg font-semibold leading-tight">{item.name}</h2>
+            <p className="text-fg-muted">
+              {d.mode === 'zones' ? `Estúdio com zonas: ${d.zones.map(zoneShort).join(', ')}` : 'Fundo atrás da instrutora recortada'}
+            </p>
+          </div>
+          <Details testId={`studio-details-${item.key}`}>
+            <DetailRow label="Chave" mono>{item.key}</DetailRow>
+            {item.description && <DetailRow label="Descrição">{item.description}</DetailRow>}
+            <DetailRow label="Pedido do cenário" mono>{d.sceneryPrompt}</DetailRow>
+            {d.framingNotes && <DetailRow label="Enquadramento">{d.framingNotes}</DetailRow>}
+          </Details>
         </div>
       );
     }
     case 'voice': {
       const d = item.data as TemplateDataByKind['voice'];
       return (
-        <div className="space-y-2">
-          <p className="text-fg-muted">
-            {d.provider === 'elevenlabs' ? 'ElevenLabs' : 'HeyGen'} · <span className="font-mono text-xs">{d.voiceId}</span> · {d.language}
-          </p>
-          {item.previewUrl || d.sampleUrl ? (
-            <audio controls preload="none" src={item.previewUrl ?? d.sampleUrl} className="w-full" aria-label={`Amostra da voz ${d.voiceName}`} />
-          ) : (
-            <p className="text-xs text-fg-faint">Sem amostra ainda (aparece quando houver uma narração produzida com esta voz).</p>
-          )}
+        <div className="space-y-3">
+          <VoiceSample name={d.voiceName ?? d.voiceId} src={item.previewUrl ?? d.sampleUrl} />
+          <p className="text-fg-muted">{d.provider === 'elevenlabs' ? 'ElevenLabs' : 'HeyGen'} · {d.language}</p>
           {d.sampleText && <p className="line-clamp-3 text-xs italic text-fg-faint">“{d.sampleText}”</p>}
           {d.notes && <p className="text-xs text-fg-muted">{d.notes}</p>}
+          <Details testId={`voice-details-${item.key}`}>
+            <DetailRow label="Chave" mono>{item.key}</DetailRow>
+            <DetailRow label="Id da voz" mono>{d.voiceId}</DetailRow>
+          </Details>
         </div>
       );
     }
@@ -253,7 +264,24 @@ function ApplyButton({ item, course, byKey }: { item: LibraryItem; course?: Libr
     setResult(null);
   }, [course?.id]);
 
-  if (!course) return <p className="text-xs text-fg-faint">Escolha um curso acima para usar este modelo.</p>;
+  if (!course)
+    return (
+      <div className="space-y-2 border-t border-line pt-4" data-testid={`apply-missing-course-${item.key}`}>
+        <p className="text-sm text-fg-muted">Falta escolher o curso. Escolha em “Usar no curso”, no topo da página, para usar este modelo.</p>
+        <Button
+          size="sm"
+          variant="secondary"
+          className="min-h-11"
+          onClick={() => {
+            const el = document.getElementById('lib-course');
+            el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            el?.focus();
+          }}
+        >
+          Escolher o curso
+        </Button>
+      </div>
+    );
   if (blocked) return null;
   const what = item.kind === 'kit' ? 'instrutor, câmeras, voz, letreiro, marca e estilo de direção' : item.kind === 'voice' ? 'a voz' : item.kind === 'branding' ? "a marca d'água e a vinheta" : 'o estilo de direção';
   return (
@@ -266,6 +294,7 @@ function ApplyButton({ item, course, byKey }: { item: LibraryItem; course?: Libr
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
+              className="min-h-11"
               onClick={async () => {
                 setStep('busy');
                 setResult(null);
@@ -281,11 +310,11 @@ function ApplyButton({ item, course, byKey }: { item: LibraryItem; course?: Libr
             >
               Sim, usar
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setStep('idle')}>Cancelar</Button>
+            <Button size="sm" variant="ghost" className="min-h-11" onClick={() => setStep('idle')}>Cancelar</Button>
           </div>
         </div>
       ) : (
-        <Button size="sm" variant="secondary" disabled={step === 'busy'} onClick={() => setStep('confirm')}>
+        <Button size="sm" variant="secondary" className="min-h-11" disabled={step === 'busy'} onClick={() => setStep('confirm')}>
           {step === 'busy' ? 'Aplicando…' : 'Usar neste curso'}
         </Button>
       )}
