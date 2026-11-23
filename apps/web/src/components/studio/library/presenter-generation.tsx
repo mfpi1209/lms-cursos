@@ -6,13 +6,16 @@ import { useRouter } from 'next/navigation';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Field, fieldHintId, Input, Select } from '@/components/ui/input';
+import { Checkbox, Field, fieldHintId, Input, Select } from '@/components/ui/input';
+import { PresenterStyling, type StylingCatalog, type StylingViewClient } from './presenter-styling';
 import { sectionPath } from './sections';
 
 /**
  * Página de um apresentador real: gerar o avatar (HeyGen) e a voz clonada (ElevenLabs) a partir da captura
  * autorizada. É PAGO: o servidor calcula o orçamento antes, mostra o que sai da plataforma (uma foto e a amostra de
  * voz) e nada é pedido sem "Aprovar e gerar". O andamento fica gravado; fechar e voltar continua sem pagar de novo.
+ * Com a produção do visual pedida, o andamento para depois do avatar pela foto e mostra o painel "Produção do visual";
+ * num apresentador pronto, "Mudar o visual" abre o mesmo painel para trocar o visual.
  */
 
 type Pronoun = 'she' | 'he' | 'they';
@@ -26,7 +29,7 @@ export interface GenerationStatusView {
   captureId: string;
   name: string;
   status: 'awaiting_generation' | 'generating' | 'ready' | 'failed';
-  step: 'idle' | 'character' | 'cameras' | 'voice' | 'done' | 'failed';
+  step: 'idle' | 'character' | 'styling' | 'cameras' | 'voice' | 'done' | 'failed';
   simulated: boolean;
   presenterKey?: string;
   kitKey?: string;
@@ -35,6 +38,12 @@ export interface GenerationStatusView {
   base?: { status: string; previewUrl?: string };
   cameras: Array<{ id: string; name: string; zone?: string; status: string; previewUrl?: string }>;
   voice: { status: 'waiting' | 'ready'; requiresVerification?: boolean };
+  styling?: StylingViewClient;
+}
+
+/** A tela continua consultando: geração andando (fora da espera pela produção) ou opções e câmeras do visual gerando. */
+export function keepsPolling(s: GenerationStatusView): boolean {
+  return (s.status === 'generating' && s.step !== 'styling') || !!s.styling?.busy;
 }
 
 interface Quote {
@@ -47,7 +56,7 @@ interface Quote {
   looks: number;
   sends: { photoPose: string; photoUrl: string; photosKept: number; voiceSeconds: number; voiceTakes: number };
   consent: { name: string; at: string; termVersion: string; mode: 'self' | 'on_behalf' };
-  estimate: { heygenCredits: number; usd: number; note: string };
+  estimate: { heygenCredits: number; usd: number; note: string; stylingPerOption: { heygenCredits: number; usd: number } };
   budget: { limitUsd: number | null; spentUsd: number; remainingUsd: number | null; exceeded: boolean } | null;
   copiesFrom: { key: string; name: string } | null;
   resume: GenerationStatusView | null;
@@ -64,7 +73,7 @@ const usd = (n: number) => `US$ ${n.toFixed(2).replace('.', ',')}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-export function PresenterGeneration({ captureId, name, studios, initial }: { captureId: string; name: string; studios: StudioOption[]; initial: GenerationStatusView }) {
+export function PresenterGeneration({ captureId, name, consentName, studios, catalog, initial }: { captureId: string; name: string; consentName: string; studios: StudioOption[]; catalog: StylingCatalog; initial: GenerationStatusView }) {
   const [status, setStatus] = React.useState(initial);
   const [autoStart, setAutoStart] = React.useState(false);
   if (status.step === 'idle') {
@@ -80,7 +89,7 @@ export function PresenterGeneration({ captureId, name, studios, initial }: { cap
       />
     );
   }
-  return <GenerationProgress captureId={captureId} status={status} onStatus={setStatus} autoStart={autoStart} />;
+  return <GenerationProgress captureId={captureId} consentName={consentName} catalog={catalog} status={status} onStatus={setStatus} autoStart={autoStart} />;
 }
 
 function GenerationForm({ captureId, name, studios, onStarted }: { captureId: string; name: string; studios: StudioOption[]; onStarted: (s: GenerationStatusView) => void }) {
@@ -88,11 +97,12 @@ function GenerationForm({ captureId, name, studios, onStarted }: { captureId: st
   const [role, setRole] = React.useState(ROLE_DEFAULT.she);
   const [roleTouched, setRoleTouched] = React.useState(false);
   const [studioKey, setStudioKey] = React.useState(studios[studios.length - 1]?.key ?? '');
+  const [styling, setStyling] = React.useState(true);
   const [quote, setQuote] = React.useState<Quote | null>(null);
   const [busy, setBusy] = React.useState<'quote' | 'approve' | null>(null);
   const [error, setError] = React.useState<string | null>(null);
 
-  const input = { role: role.trim(), pronoun, studioKey };
+  const input = { role: role.trim(), pronoun, studioKey, styling };
   const ready = !!input.role && !!studioKey;
   const quoted = React.useRef('');
   const stale = quote !== null && quoted.current !== JSON.stringify(input);
@@ -174,6 +184,13 @@ function GenerationForm({ captureId, name, studios, onStarted }: { captureId: st
           <img src={studio.previewUrl} alt={`Cenário: ${studio.name}`} className="aspect-video w-full rounded-xl border border-line object-cover" loading="lazy" />
         )}
       </div>
+      <label className="flex min-h-11 max-w-prose cursor-pointer items-start gap-3 text-sm">
+        <Checkbox checked={styling} onChange={(e) => setStyling(e.target.checked)} className="mt-0.5" data-testid="presenter-styling-enable" />
+        <span>
+          Parar depois do avatar para a produção do visual
+          <span className="block text-xs text-fg-muted">Roupa, cabelo, barba, maquiagem e luz, aprovados pela pessoa antes das câmeras. Cada opção de visual é paga e orçada à parte; dá para seguir sem.</span>
+        </span>
+      </label>
 
       {(!quote || stale) && (
         <div className="flex flex-wrap items-center gap-3">
@@ -202,6 +219,11 @@ function GenerationForm({ captureId, name, studios, onStarted }: { captureId: st
               <li>
                 <strong>Custo estimado:</strong> {quote.simulated ? usd(0) : `≈ ${quote.estimate.heygenCredits} créditos de API do HeyGen (${usd(quote.estimate.usd)})`}. {quote.estimate.note}
               </li>
+              {styling && (
+                <li>
+                  <strong>Produção do visual:</strong> a geração para depois do avatar; cada opção de visual custa ≈ 1 crédito{quote.simulated ? '' : ` (${usd(quote.estimate.stylingPerOption.usd)})`} e é aprovada à parte.
+                </li>
+              )}
               {quote.budget && quote.budget.limitUsd !== null && (
                 <li className={cn(quote.budget.exceeded && 'font-medium text-danger')}>
                   <strong>Teto de 24 h:</strong> {usd(quote.budget.spentUsd)} já comprometidos de {usd(quote.budget.limitUsd)}.{quote.budget.exceeded ? ' Este pedido passaria do teto; a aprovação será recusada.' : ''}
@@ -231,9 +253,10 @@ function GenerationForm({ captureId, name, studios, onStarted }: { captureId: st
 }
 
 /** Andamento da geração aprovada (consulta a cada 5 s enquanto a página está aberta). */
-function GenerationProgress({ captureId, status: s, onStatus, autoStart }: { captureId: string; status: GenerationStatusView; onStatus: (s: GenerationStatusView) => void; autoStart: boolean }) {
+function GenerationProgress({ captureId, consentName, catalog, status: s, onStatus, autoStart }: { captureId: string; consentName: string; catalog: StylingCatalog; status: GenerationStatusView; onStatus: (s: GenerationStatusView) => void; autoStart: boolean }) {
   const router = useRouter();
-  const [running, setRunning] = React.useState(autoStart);
+  const [running, setRunning] = React.useState(autoStart || !!initialBusy(s));
+  const [restyleOpen, setRestyleOpen] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
@@ -246,7 +269,7 @@ function GenerationProgress({ captureId, status: s, onStatus, autoStart }: { cap
         const r = await api<{ status: GenerationStatusView }>(endpoint, { json: { action: 'advance', retryFailed } });
         onStatus(r.status);
         setError(null);
-        if (r.status.status !== 'generating') {
+        if (!keepsPolling(r.status)) {
           setRunning(false);
           router.refresh();
         }
@@ -288,20 +311,58 @@ function GenerationProgress({ captureId, status: s, onStatus, autoStart }: { cap
     setBusy(false);
   }
 
+  const restyleView = s.styling?.mode === 'restyle';
+  // troca de visual terminada (ou desfeita): o painel fecha
+  const wasRestyle = React.useRef(restyleView);
+  React.useEffect(() => {
+    if (wasRestyle.current && !restyleView) setRestyleOpen(false);
+    wasRestyle.current = restyleView;
+  }, [restyleView]);
+  const showStyling = (s.step === 'styling' && s.status === 'generating') || restyleView || (restyleOpen && s.status === 'ready');
+  const center = s.cameras.find((c) => c.zone === 'center' && c.previewUrl);
+  const stylingPanel = showStyling ? (
+    <PresenterStyling
+      captureId={captureId}
+      name={s.name}
+      consentName={consentName}
+      catalog={catalog}
+      mode={s.status === 'ready' ? 'restyle' : 'initial'}
+      {...(s.styling ? { view: s.styling } : {})}
+      {...((s.status === 'ready' ? center?.previewUrl : s.base?.previewUrl) ? { beforeUrl: (s.status === 'ready' ? center?.previewUrl : s.base?.previewUrl)! } : {})}
+      onStatus={(x) => onStatus(x as GenerationStatusView)}
+      onRun={(retryFailed) => {
+        if (retryFailed) void step(true).then(() => setRunning(true));
+        else setRunning(true);
+      }}
+      onClose={() => setRestyleOpen(false)}
+    />
+  ) : null;
+
+  const chosenLook = s.styling?.chosenId ? s.styling.looks.find((l) => l.id === s.styling!.chosenId) : undefined;
   const baseStatus = s.base?.status ?? (s.step === 'character' ? 'generating' : 'waiting');
   const rows = [
     { id: 'base', label: 'Avatar pela foto', status: baseStatus, previewUrl: s.base?.previewUrl, done: 'pronto' },
+    ...(chosenLook ? [{ id: 'visual', label: 'Visual escolhido', status: 'ready', previewUrl: chosenLook.previewUrl, done: 'aprovado' }] : []),
     ...s.cameras.map((c) => ({ id: c.id, label: `Câmera ${ZONE_LABEL[c.zone ?? ''] ?? c.name}`, status: c.status, previewUrl: c.previewUrl, done: 'pronta' })),
     { id: 'voice', label: 'Voz clonada', status: s.voice.status === 'ready' ? 'ready' : s.step === 'voice' && running ? 'generating' : 'waiting', previewUrl: undefined, done: 'pronta' },
   ];
   const text = (r: (typeof rows)[number]) => (r.status === 'ready' ? r.done : STATUS_PT[r.status] ?? r.status);
   return (
+    <>
     <section className="panel space-y-4 p-5 sm:p-6" aria-label={`Geração de ${s.name}`} data-testid="presenter-generation-progress">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-lg font-semibold">{s.status === 'ready' ? `O avatar e a voz de ${s.name} estão prontos` : s.status === 'failed' ? `A geração de ${s.name} parou` : `Gerando o avatar e a voz de ${s.name}`}</h2>
+        <h2 className="font-display text-lg font-semibold">
+          {s.status === 'ready'
+            ? `O avatar e a voz de ${s.name} estão prontos`
+            : s.status === 'failed'
+              ? `A geração de ${s.name} parou`
+              : s.step === 'styling'
+                ? `O avatar de ${s.name} está pronto: falta a produção do visual`
+                : `Gerando o avatar e a voz de ${s.name}`}
+        </h2>
         {s.simulated && <span className="text-xs text-fg-faint">modo de demonstração: as prévias não são da pessoa</span>}
       </div>
-      <ol className="grid max-w-4xl grid-cols-2 gap-3 sm:grid-cols-5">
+      <ol className={cn('grid grid-cols-2 gap-3', chosenLook ? 'sm:grid-cols-3 lg:grid-cols-6' : 'max-w-4xl sm:grid-cols-5')}>
         {rows.map((r) => (
           <li key={r.id} className="space-y-2">
             {r.previewUrl ? (
@@ -335,12 +396,17 @@ function GenerationProgress({ captureId, status: s, onStatus, autoStart }: { cap
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {s.status === 'ready' && <Link href={sectionPath('kit')} className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}>Ver os kits</Link>}
+        {s.status === 'ready' && !showStyling && (
+          <Button variant="secondary" size="sm" onClick={() => setRestyleOpen(true)} data-testid="presenter-styling-open">
+            Mudar o visual
+          </Button>
+        )}
         {s.status === 'failed' && !running && (
           <Button variant="paid" size="sm" disabled={busy} onClick={() => void step(true).then(() => setRunning(true))} data-testid="presenter-generation-retry">
             Pedir de novo o que falhou
           </Button>
         )}
-        {s.status === 'generating' && !running && (
+        {s.status === 'generating' && s.step !== 'styling' && !running && (
           <Button variant="secondary" size="sm" disabled={busy} onClick={() => setRunning(true)} data-testid="presenter-generation-resume">
             Continuar a geração
           </Button>
@@ -350,7 +416,7 @@ function GenerationProgress({ captureId, status: s, onStatus, autoStart }: { cap
             Apagar avatar e voz
           </Button>
         )}
-        {s.status !== 'ready' && !running && <p className="text-xs text-fg-faint">{s.status === 'failed' ? 'Pede de novo só o que falhou; essa nova tentativa pode ser cobrada.' : 'Já aprovado; continuar não paga de novo.'}</p>}
+        {s.status !== 'ready' && s.step !== 'styling' && !running && <p className="text-xs text-fg-faint">{s.status === 'failed' ? 'Pede de novo só o que falhou; essa nova tentativa pode ser cobrada.' : 'Já aprovado; continuar não paga de novo.'}</p>}
       </div>
       {confirmDelete && (
         <div className="space-y-3 rounded-xl border border-line p-4" role="group" aria-label="Confirmar exclusão do avatar e da voz">
@@ -366,5 +432,12 @@ function GenerationProgress({ captureId, status: s, onStatus, autoStart }: { cap
         </div>
       )}
     </section>
+    {stylingPanel}
+    </>
   );
+}
+
+/** Ao abrir a página com opções ou câmeras do visual gerando, a consulta recomeça sozinha. */
+function initialBusy(s: GenerationStatusView): boolean {
+  return !!s.styling?.busy;
 }

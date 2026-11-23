@@ -74,6 +74,50 @@ export interface PresenterCaptureLook {
   zone?: 'left' | 'right' | 'center';
 }
 
+/** Opções da produção do visual (listas fechadas; ver `packages/media/src/presenter-styling.ts`). */
+export interface PresenterStylingChoice {
+  outfit: string;
+  color?: string;
+  hair: string;
+  beard: string;
+  makeup: string;
+  lighting: string;
+  skin: string;
+  note?: string;
+}
+
+/**
+ * Aprovação de um visual: quem na equipe marcou "a pessoa viu e aprovou este visual", quando, e com quais opções.
+ * Sem esta marcação o visual não é usado.
+ */
+export interface PresenterStylingApproval {
+  /** opção escolhida (`PresenterCaptureLook.id`) e o visual no HeyGen */
+  optionId: string;
+  lookId: string;
+  round: number;
+  options: PresenterStylingChoice;
+  /** conta da equipe que marcou a aprovação da pessoa, e quando */
+  confirmedBy: string;
+  confirmedAt: string;
+  /** versão do termo aceito pela pessoa no momento da aprovação */
+  termVersion: string;
+  /** troca de visual de um apresentador já pronto */
+  restyle: boolean;
+}
+
+/**
+ * Produção do visual (o "modo vaidade"). `choosing` = parado esperando o autor; `skipped` = seguiu sem; `chosen` =
+ * visual escolhido (as câmeras saem dele). As opções ficam no mesmo personagem do HeyGen do avatar pela foto.
+ */
+export interface PresenterCaptureStyling {
+  phase: 'choosing' | 'skipped' | 'chosen';
+  round: number;
+  looks: PresenterCaptureLook[];
+  chosen?: PresenterCaptureLook;
+  /** opções e autor do pedido da rodada atual */
+  request?: { options: PresenterStylingChoice; count: number; requestedBy: string; requestedAt: string };
+}
+
 /**
  * Geração do avatar (HeyGen) e da voz clonada (ElevenLabs) a partir desta captura. Só existe depois da aprovação da
  * ação paga. Guarda o que foi criado em cada fornecedor: apagar a captura apaga também o personagem e a voz lá fora.
@@ -102,6 +146,12 @@ export interface PresenterCaptureGeneration {
    * aparecem nos vídeos e nas telas da equipe). Saem junto com a geração ou a captura (`clearGeneration`, `deleteCapture`).
    */
   portraitAssetIds?: string[];
+  /** produção do visual da geração (ausente = gerada sem a etapa) */
+  styling?: PresenterCaptureStyling;
+  /** troca do visual de um apresentador pronto: as câmeras atuais e o kit seguem valendo até as 3 novas ficarem prontas */
+  restyle?: PresenterCaptureStyling & { cameras: PresenterCaptureLook[]; error?: string };
+  /** aprovações de visual pela pessoa, da mais antiga para a mais recente (a última escolhida é a em uso) */
+  stylingApprovals?: PresenterStylingApproval[];
   error?: string;
   notes: string[];
 }

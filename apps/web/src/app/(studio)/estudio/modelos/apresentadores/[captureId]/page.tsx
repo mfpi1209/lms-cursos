@@ -3,7 +3,7 @@ import { getDb, identity, library, presenterCaptures } from '@lms/db';
 import type { TemplateDataByKind } from '@lms/course-schema';
 import { requireStaff } from '@/server/viewer';
 import { Badge } from '@/components/ui/card';
-import { generationStatus } from '@/server/presenter-generation';
+import { generationStatus, stylingCatalog } from '@/server/presenter-generation';
 import { LibraryCrumbs } from '@/components/studio/library/crumbs';
 import { PresenterGeneration } from '@/components/studio/library/presenter-generation';
 import { LIBRARY_BASE, REAL_PRESENTERS_PATH } from '@/components/studio/library/sections';
@@ -42,7 +42,7 @@ export default async function RealPresenterPage({ params }: { params: Promise<{ 
           {capture.consentMode === 'on_behalf' ? ' (registro feito em nome da pessoa)' : ''}.
         </p>
       </section>
-      <PresenterGeneration captureId={capture.id} name={capture.name} studios={studios} initial={generationStatus(capture)} />
+      <PresenterGeneration captureId={capture.id} name={capture.name} consentName={capture.consentName} studios={studios} catalog={stylingCatalog()} initial={generationStatus(capture)} />
     </div>
   );
 }

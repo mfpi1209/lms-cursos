@@ -18,6 +18,7 @@ export * from './portrait';
 export * from './heygen-looks';
 export * from './new-instructor';
 export * from './real-presenter';
+export * from './presenter-styling';
 export * from './pricing';
 export * from './adjust';
 export * from './podcast';
