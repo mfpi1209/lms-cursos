@@ -160,3 +160,29 @@ Continuam em aberto os itens da seção 9: se os trechos de voz isolam cada fala
 - **Entregar o episódio ao aluno.** O vídeo fica no estúdio (assistir e baixar). Publicar na página do curso mexe em `extras.podcast` e na publicação, que são de outra frente.
 - **Visual sentado em close de cada apresentador.** O módulo usa os visuais que já existem na biblioteca; gerar um visual novo é da frente do apresentador real.
 - **Título na TV do cenário** (kit M9): o letreiro entra por cima da imagem.
+
+## 11. Piloto pago, etapa 1: o áudio (23/11/2026)
+
+Aprovado pelo dono no chat ("Sim", só o áudio, até US$ 0,23). Rodou pelo próprio app, no curso do piloto, com Tatyanne (pessoa real, voz clonada) na Voz 1 e Marina (voz Ana Dias) na Voz 2, duas faixas inteiras e tela dividida. Produção `pvid_xtloypg4wmfym67q`.
+
+| Medida | Resultado |
+|---|---|
+| Custo cobrado pelo app | US$ 0,23 (780 caracteres pela tabela de US$ 0,30 por mil) |
+| Créditos do ElevenLabs | 312 (0,4 por caractere, como no piloto de escuta) |
+| Tempo da aprovação até a prévia pronta | cerca de 22 s (um pedido só) |
+| Duração do episódio | 59 s (a estimativa era 52 s) |
+| Trechos de voz devolvidos | 12 de 12, um por fala, na ordem, com a voz certa em cada um |
+| Divisas entre falas | as 11 caem no fim de uma pausa de 0,14 s a 0,36 s do áudio |
+| Interrupção (fala 6 para a 7) | sem sobreposição: a fala cortada termina, há 0,14 s de pausa e a outra entra |
+| Volume do áudio-mestre | uniforme (variação de 4,6 LU, pico em -1,8 dB) |
+| Plano de cortes | 13 planos, close de quem fala 75%, aberto 14%, nenhuma espiada (episódio curto) |
+| Orçamento exato do vídeo | US$ 1,97 (118 s de imagem, duas faixas) |
+
+O que isto responde da seção 9:
+
+- **Os trechos de voz isolam cada fala.** Sim, inclusive na interrupção. O modelo não sobrepõe as vozes: quem interrompe entra depois de uma pausa curta. Dá para cortar o áudio de cada apresentador pela divisa sem vazar a voz do outro.
+- **A voz clonada funciona no diálogo.** O pedido foi aceito e o trecho veio com a voz dela. Se soa como ela e se a conversa ficou natural, só o dono julga ouvindo a prévia.
+
+Continua em aberto, para a etapa 2 (vídeo, US$ 1,97, ainda não aprovada): avatar em silêncio longo, limite de duração de uma tomada, tempo de geração no HeyGen. O clipe da dupla não entra neste piloto (tela dividida).
+
+Arquivos do teste em `podcast-cursos/_trabalho/piloto-video/`: `piloto-previa-montagem.mp4` (som de verdade, cartões no lugar dos apresentadores), `piloto-audio-mestre.mp3` e `piloto-parte-bruta.mp3`.
