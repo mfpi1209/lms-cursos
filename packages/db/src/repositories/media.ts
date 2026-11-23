@@ -4,6 +4,7 @@ import { newId } from '../ids';
 import { DomainError } from '../errors';
 import * as s from '../schema';
 import { podcastSpendSince } from './podcast';
+import { podcastVideoSpendSince } from './podcast-video';
 
 export type AssetKind = 'image' | 'audio' | 'video' | 'document' | 'captions';
 export type AssetRow = typeof s.assets.$inferSelect;
@@ -526,13 +527,15 @@ export async function mediaSpendSince(db: DbOrTx, input: { workspaceId: string; 
     .where(and(...conds));
   // a gravação do podcast do curso (tabela própria) também é gasto de mídia e entra no mesmo teto
   const pod = await podcastSpendSince(db, input);
+  // o podcast em vídeo (tabela própria, duas etapas pagas) também entra no mesmo teto
+  const vid = await podcastVideoSpendSince(db, input);
   return {
-    actualUsd: num(row?.actual) + pod.actualUsd,
-    estimatedUsd: num(row?.estimated) + pod.estimatedUsd,
-    openEstimatedUsd: num(row?.openEstimated) + pod.openEstimatedUsd,
-    committedUsd: num(row?.committed) + pod.committedUsd,
-    items: num(row?.items) + pod.items,
-    openItems: num(row?.openItems) + pod.openItems,
+    actualUsd: num(row?.actual) + pod.actualUsd + vid.actualUsd,
+    estimatedUsd: num(row?.estimated) + pod.estimatedUsd + vid.estimatedUsd,
+    openEstimatedUsd: num(row?.openEstimated) + pod.openEstimatedUsd + vid.openEstimatedUsd,
+    committedUsd: num(row?.committed) + pod.committedUsd + vid.committedUsd,
+    items: num(row?.items) + pod.items + vid.items,
+    openItems: num(row?.openItems) + pod.openItems + vid.openItems,
   };
 }
 

@@ -95,9 +95,21 @@ export interface CoursePodcastAssetMetadata {
   simulated?: boolean;
 }
 
+/**
+ * Arquivo do podcast em VÍDEO de um curso (parte do áudio, áudio-mestre, tomada, clipe da dupla, prévia, legendas ou
+ * o episódio montado): só a equipe pela rota de assets.
+ */
+export interface CoursePodcastVideoAssetMetadata {
+  courseId: string;
+  jobId: string;
+  role: 'part' | 'part_raw' | 'master' | 'take' | 'wide' | 'preview' | 'captions' | 'final';
+  simulated?: boolean;
+}
+
 export interface AssetMetadata {
   presenterCapture?: PresenterCaptureAssetMetadata;
   coursePodcast?: CoursePodcastAssetMetadata;
+  coursePodcastVideo?: CoursePodcastVideoAssetMetadata;
   courseMaterial?: CourseMaterialMetadata;
   scenery?: SceneryMetadata;
   bumper?: BumperMetadata;

@@ -18,6 +18,7 @@ export const runtime = 'nodejs';
  *
  * Fotos e voz de apresentador real (`metadata.presenterCapture`) são só de quem edita (`admin`, `author`), sem cache.
  * Áudio do podcast do curso (`metadata.coursePodcast`) é só da equipe aqui; o aluno usa `/api/enrollments/{id}/podcast`.
+ * Arquivos do podcast em vídeo (`metadata.coursePodcastVideo`) também são só da equipe.
  */
 export async function GET(req: Request, ctx: { params: Promise<{ assetId: string }> }) {
   try {
@@ -36,6 +37,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ assetId: string
     }
     // podcast do curso: só a equipe por aqui; o aluno ouve pela rota da matrícula (mesma regra dos materiais)
     if (asset.metadata?.coursePodcast && !identity.isStaff(viewer.role)) throw new HttpError(404, 'Mídia não encontrada');
+    // podcast em vídeo (áudio-mestre, tomadas, prévia, episódio e legenda): por enquanto só a equipe, mesma regra
+    if (asset.metadata?.coursePodcastVideo && !identity.isStaff(viewer.role)) throw new HttpError(404, 'Mídia não encontrada');
     // foto ou voz de apresentador real (dado pessoal sensível): só quem edita no workspace; para os demais, não existe
     const capture = !!asset.metadata?.presenterCapture;
     if (capture && !identity.canEdit(viewer.role)) throw new HttpError(404, 'Mídia não encontrada');

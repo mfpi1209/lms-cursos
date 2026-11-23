@@ -81,6 +81,12 @@ export function cinematicSafetySuffix(pronoun: CinematicPronoun = 'she'): string
   return `${Subj} is the only person anywhere in the frame; no other people, even in the background; ${subj} never speaks, ${poss} lips stay closed the whole time; keep identity, face, hair, outfit and look identical to the reference image; no readable text, signs, captions or logos; realistic, natural human motion.`;
 }
 export const CINEMATIC_SAFETY_SUFFIX = cinematicSafetySuffix('she');
+/**
+ * Sufixo de segurança da cena com DUAS pessoas (plano aberto do podcast em vídeo): só as duas das imagens de
+ * referência em quadro, mudas, sem texto, cada uma com a própria identidade.
+ */
+export const CINEMATIC_PAIR_SAFETY_SUFFIX =
+  'The two people from the reference images are the only people anywhere in the frame; no other people, even in the background; neither of them ever speaks, their lips stay closed the whole time; keep each identity, face, hair, outfit and look identical to its reference image; no readable text, signs, captions or logos; realistic, natural human motion.';
 
 export interface HeyGenCinematicInput {
   title: string;
@@ -95,6 +101,8 @@ export interface HeyGenCinematicInput {
   aspectRatio?: '16:9' | '9:16' | '1:1';
   /** gênero da pessoa apresentadora, para o sufixo de segurança */
   pronoun?: CinematicPronoun;
+  /** quantas pessoas a cena mostra: 1 (padrão) ou 2 (dois visuais, um por pessoa; usa o sufixo de segurança da dupla) */
+  people?: 1 | 2;
   idempotencyKey: string;
 }
 
@@ -106,8 +114,8 @@ export function clampCinematicDuration(seconds: number, model: HeyGenCinematicIn
 }
 
 /** Prompt final enviado: pedido do autor/IA + sufixo fixo de segurança (dentro do limite de 10.000). */
-export function cinematicPrompt(prompt: string, pronoun: CinematicPronoun = 'she'): string {
-  const suffix = cinematicSafetySuffix(pronoun);
+export function cinematicPrompt(prompt: string, pronoun: CinematicPronoun = 'she', people: 1 | 2 = 1): string {
+  const suffix = people === 2 ? CINEMATIC_PAIR_SAFETY_SUFFIX : cinematicSafetySuffix(pronoun);
   const base = prompt.trim().replace(/\s+/g, ' ');
   const head = base.slice(0, 10_000 - suffix.length - 2);
   return `${head}${/[.!?]$/.test(head) ? '' : '.'} ${suffix}`;
@@ -260,7 +268,7 @@ export class HeyGenAdapter {
     const body: Record<string, unknown> = {
       type: 'cinematic_avatar',
       title: input.title.slice(0, 200),
-      prompt: cinematicPrompt(input.prompt, input.pronoun),
+      prompt: cinematicPrompt(input.prompt, input.pronoun, input.people ?? 1),
       avatar_id: lookIds,
       model,
       aspect_ratio: input.aspectRatio ?? '16:9',

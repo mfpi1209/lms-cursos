@@ -96,3 +96,67 @@ Olhar: a boca fecha nos silêncios? Ouvinte parado sem careta por 15 a 25 s? O c
 - Dois avatares em uma cena `avatar_video`: não encontrei. Avatar Shots: sincronia labial e preço não descritos.
 - Tabela oficial de preços do HeyGen; tempo de renderização; WebM com alfa em avatar por foto.
 - O estudo não ouviu o áudio do Flow.
+
+## 10. Módulo construído (22/11/2026)
+
+O dono pediu o módulo completo de produção no estúdio. Ele existe e roda de ponta a ponta; **nenhuma chamada paga foi feita** para construí-lo nem para conferi-lo (testes com fornecedores falsos e dois ensaios sem custo no app).
+
+### Como funciona, para quem usa
+
+Aba **Podcast em vídeo** do curso (`/estudio/cursos/[id]/podcast-video`), em sete passos:
+
+1. **Roteiro**: usa o roteiro aprovado do podcast do curso.
+2. **Dupla e câmeras**: um instrutor da biblioteca para cada voz e o visual do close de cada um. Pessoa real só entra com a autorização registrada.
+3. **Formato**: método de vídeo, plano aberto, espiadas em quem ouve, letreiro com a pergunta, aviso de IA e a opção **Ensaio sem custo**.
+4. **Etapa 1, o áudio** (primeira aprovação de gasto): grava a conversa com o tempo de cada fala.
+5. **Prévia e etapa 2, o vídeo** (segunda aprovação): mostra a prévia de montagem (som de verdade, cartões no lugar dos apresentadores), o plano de cortes com as medidas ao lado das metas do estudo e o valor exato do vídeo.
+6. **Andamento**: fase em palavras simples, cancelar e retomar.
+7. **Episódio pronto**: vídeo, legenda, baixar, custo real e **remontar com outros cortes sem custo**.
+
+### Decisões de desenho
+
+- **Duas aprovações de gasto**, uma por etapa paga. O vídeo só é gerado depois de o autor ver a prévia e o valor exato. O gasto entra no teto de 24 h de mídia.
+- **O plano de cortes decide as tomadas.** No método "duas faixas inteiras" cada apresentador cobre o episódio todo; no método "só o que vai ao ar" são geradas apenas as janelas em que cada um aparece. O editor é o mesmo.
+- **Plano aberto**: tela dividida com os dois closes (sem custo, com sincronia labial) é o padrão. O clipe mudo da dupla (`cinematic_avatar` com os dois visuais) existe como opção paga e experimental.
+- **Aviso de IA**: fica ligado à força quando há pessoa real, porque o termo assinado promete o aviso. Com dois apresentadores fictícios, o autor escolhe (desligado por padrão). A regra está numa função só (`podcastVideoRequiresAiNotice`), para mudar quando o termo mudar.
+- **Nunca pagar duas vezes**: a resposta paga do áudio é guardada antes de ser interpretada; o id de cada vídeo pedido é anotado na hora; partes, tomadas e clipes já gerados são reaproveitados pela chave.
+
+### Onde está no código
+
+| Peça | Arquivo |
+|---|---|
+| Plano de cortes, tomadas e orçamento (puro) | `packages/course-schema/src/podcast-video.ts` |
+| Diálogo com tempos, chaves, pedido do clipe da dupla | `packages/media/src/podcast-video.ts`, `elevenlabs.ts` (`textToDialogueWithTimestampsRaw`) |
+| Editor em ffmpeg (mestre, áudio por tomada, montagem, cartões) | `packages/media/src/compose/podcast-video.ts` |
+| Tabela e repositório | `packages/db/src/schema/podcast-video.ts`, `repositories/podcast-video.ts`, migração `0031_podcast_em_video` |
+| Worker (etapas áudio, vídeo, remontagem; consulta ao HeyGen) | `apps/worker/src/podcast-video.ts` |
+| Rotas e regras do servidor | `apps/web/src/server/podcast-video.ts`, `apps/web/src/app/api/courses/[courseId]/podcast-video/` |
+| Tela | `apps/web/src/components/studio/podcast-video/` |
+
+### O que foi medido sem gastar
+
+Ensaio no app com o roteiro do piloto (12 falas, 780 caracteres), Tatyanne e Marina, tela dividida:
+
+| Medida | Resultado |
+|---|---|
+| Duração do episódio | 56 s |
+| Planos | 13 (mediana 3,5 s; o mais longo 10,6 s) |
+| Close de quem fala | 74% (meta 70% a 85%) |
+| Plano aberto | 15% (meta 10% a 20%) |
+| Imagem a gerar, duas faixas inteiras | 112 s |
+| Imagem a gerar, só o que vai ao ar | 83 s em 7 tomadas |
+| Tempo de montagem (1080p) | poucos segundos; 300 s com 60 planos montam em cerca de 10 s com imagem sintética |
+
+Orçamento que o app mostrou para o mesmo roteiro em modo real: áudio US$ 0,23 e vídeo cerca de US$ 1,87 (duas faixas). A tabela de preços usa US$ 0,30 por mil caracteres e US$ 0,0167 por segundo; o medido foi 0,4 crédito por caractere e US$ 0,0183 por segundo, então o áudio real deve sair mais barato e o vídeo um pouco mais caro.
+
+Com tela dividida, "só o que vai ao ar" economiza pouco (26% neste roteiro), porque o aberto pede imagem dos dois. A economia cresce sem plano aberto ou com o clipe da dupla.
+
+### O que só o piloto pago responde
+
+Continuam em aberto os itens da seção 9: se os trechos de voz isolam cada fala (inclusive na interrupção), se a voz clonada funciona no diálogo, se o avatar fica natural em silêncio longo, o limite de duração de uma tomada, a qualidade do clipe da dupla, e o tempo de geração no HeyGen. O piloto agora roda pelo próprio app, no curso "Piloto do podcast em vídeo (pode apagar)", com o roteiro em `podcast-cursos/_trabalho/piloto-video/roteiro-piloto-40s.json`.
+
+### Fora deste módulo
+
+- **Entregar o episódio ao aluno.** O vídeo fica no estúdio (assistir e baixar). Publicar na página do curso mexe em `extras.podcast` e na publicação, que são de outra frente.
+- **Visual sentado em close de cada apresentador.** O módulo usa os visuais que já existem na biblioteca; gerar um visual novo é da frente do apresentador real.
+- **Título na TV do cenário** (kit M9): o letreiro entra por cima da imagem.

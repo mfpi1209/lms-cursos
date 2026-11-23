@@ -22,3 +22,4 @@ export * from './presenter-styling';
 export * from './pricing';
 export * from './adjust';
 export * from './podcast';
+export * from './podcast-video';

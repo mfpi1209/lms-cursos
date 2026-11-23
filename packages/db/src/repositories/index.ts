@@ -21,3 +21,4 @@ export * as certificates from './certificates';
 export * as presenterCaptures from './presenter-captures';
 export * as videoReactions from './video-reactions';
 export * as podcast from './podcast';
+export * as podcastVideo from './podcast-video';

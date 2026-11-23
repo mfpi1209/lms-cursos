@@ -4,6 +4,8 @@
  * - POST /v1/text-to-speech/{voice_id}?output_format=mp3_44100_128 -> bytes de áudio
  * - custo: 1 crédito por caractere; header `character-cost`; GET /v1/user/subscription
  * - modelos: eleven_multilingual_v2 (padrão, 10k chars), eleven_flash_v2_5 (40k), eleven_v3 (5k)
+ * - diálogo com tempos (podcast em vídeo, docs 2026-11-22): POST /v1/text-to-dialogue/with-timestamps -> JSON
+ *   `{ audio_base64, voice_segments, alignment?, normalized_alignment? }` (interpretado em `podcast-video.ts`)
  */
 export const ELEVENLABS_ADAPTER_VERSION = 'elevenlabs-v1.2';
 // synthesizeWithTimestamps é aditivo: a versão do adapter (e o hash de cena do fluxo simples) não muda
@@ -185,6 +187,29 @@ export class ElevenLabsAdapter {
     if (bytes.byteLength === 0) throw new ElevenLabsError(200, 'ElevenLabs: diálogo 200 sem áudio', { retryable: false });
     const cost = res.headers.get('character-cost');
     return { bytes, mime: 'audio/mpeg' as const, characterCost: cost ? Number(cost) : undefined, requestId: res.headers.get('request-id') ?? undefined, chars: total };
+  }
+
+  /**
+   * Diálogo de várias vozes COM o tempo de cada trecho (podcast em vídeo; documentação consultada em 2026-11-22):
+   * POST /v1/text-to-dialogue/with-timestamps?output_format=mp3_44100_128, mesmo corpo de `textToDialogue`, resposta
+   * JSON `{ audio_base64, voice_segments[], alignment?, normalized_alignment? }`. Mesmos limites, tempo máximo e
+   * tratamento de erro de `textToDialogue`, mas devolve o corpo BRUTO (sem interpretar): quem paga grava o corpo no
+   * storage antes de interpretar (`parseDialogueTimestampsResponse`), então um erro de leitura nunca leva a pagar de novo.
+   */
+  async textToDialogueWithTimestampsRaw(input: { inputs: Array<{ text: string; voice_id: string }>; modelId: string; languageCode?: string; outputFormat?: string }): Promise<{ raw: Uint8Array; characterCost?: number; requestId?: string; chars: number }> {
+    const total = input.inputs.reduce((n, i) => n + i.text.length, 0);
+    if (!input.inputs.length) throw new ElevenLabsError(400, 'ElevenLabs: diálogo sem falas', { retryable: false });
+    if (total > 2000) throw new ElevenLabsError(400, `ElevenLabs: diálogo com ${total} caracteres; o limite por pedido é 2000`, { retryable: false });
+    const q = new URLSearchParams({ output_format: input.outputFormat ?? 'mp3_44100_128' });
+    const res = await timedFetch(this.fetchImpl, `${this.baseUrl}/v1/text-to-dialogue/with-timestamps?${q}`, {
+      method: 'POST',
+      headers: this.headers({ 'content-type': 'application/json', accept: 'application/json' }),
+      body: JSON.stringify({ inputs: input.inputs.map((i) => ({ text: i.text, voice_id: i.voice_id })), model_id: input.modelId, language_code: input.languageCode ?? 'pt' }),
+    }, 240_000);
+    if (!res.ok) throw new ElevenLabsError(res.status, `ElevenLabs respondeu ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+    const raw = await readPaidBody(res);
+    const cost = res.headers.get('character-cost');
+    return { raw, characterCost: cost ? Number(cost) : undefined, requestId: res.headers.get('request-id') ?? undefined, chars: total };
   }
 
   async listVoices(params:{ search?: string; language?: string; pageSize?: number; nextPageToken?: string } = {}) {

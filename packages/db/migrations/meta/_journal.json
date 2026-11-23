@@ -218,6 +218,13 @@
       "when": 1795379760182,
       "tag": "0030_podcast_do_curso",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1795396139480,
+      "tag": "0031_podcast_em_video",
+      "breakpoints": true
     }
   ]
 }
