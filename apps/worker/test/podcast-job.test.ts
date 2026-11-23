@@ -102,7 +102,7 @@ describe('tarefa podcast_script no worker (modelo de demonstração, banco real)
   it('ligado: gera a proposta (roteiro conferido) e aplicar leva o roteiro para a revisão', async () => {
     const d = (await authoring.getDraft(db, courseId))!;
     const doc = structuredClone(d.document);
-    doc.extras = { ...(doc.extras ?? {}), podcast: { options: { enabled: true, length: 'curto', exampleContexts: 'loja de bairro' } } };
+    doc.extras = { ...(doc.extras ?? {}), podcast: { options: { enabled: true, length: 'curto', exampleContexts: 'loja de bairro', question: 'Sem experiência, eu tenho chance?' } } };
     await authoring.saveDraft(db, { courseId, document: doc, expectedRevision: d.revision, userId });
     const run = await agent.createRun(db, { workspaceId, courseId, task: 'podcast_script', lessonId: null, provider: 'fake', model: 'fake-deterministic', instructionsVersion: 'pending', input: {}, createdBy: userId });
     await processAgentRun(run.id);
@@ -112,8 +112,12 @@ describe('tarefa podcast_script no worker (modelo de demonstração, banco real)
     expect(done.instructionsVersion).toMatch(/^podcast_script@/);
     const proposal = (await agent.getProposal(db, done.proposalId!))!;
     expect(proposal.kind).toBe('podcast_script');
-    const payload = proposal.payload as { script: { lines: PodcastLine[]; length: string } };
+    const payload = proposal.payload as { script: { lines: PodcastLine[]; length: string; pergunta?: string; warnings: unknown[] } };
     expect(payload.script.length).toBe('curto');
+    // um episódio em torno da pergunta do autor, sem aviso das regras (formato novo)
+    expect(payload.script.pergunta).toBe('Sem experiência, eu tenho chance?');
+    expect(payload.script.warnings).toEqual([]);
+    expect(payload.script.lines.some((l) => l.tipo === 'recapitulacao')).toBe(false);
     expect(payload.script.lines.length).toBeGreaterThan(3);
     const before = (await authoring.getDraft(db, courseId))!;
     await agent.applyProposal(db, { proposalId: proposal.id, userId, expectedRevision: before.revision });
@@ -121,6 +125,7 @@ describe('tarefa podcast_script no worker (modelo de demonstração, banco real)
     expect(after.document.extras?.podcast?.script?.lines).toEqual(payload.script.lines);
     expect(after.document.extras?.podcast?.script?.approval).toBeUndefined();
     expect(after.document.extras?.podcast?.options.exampleContexts).toBe('loja de bairro');
+    expect(after.document.extras?.podcast?.script?.pergunta).toBe('Sem experiência, eu tenho chance?');
   });
 });
 

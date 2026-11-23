@@ -39,6 +39,8 @@ O estúdio já tem `@xyflow/react`, mas só no editor. Para o aluno, um desenho 
 
 **Roteiro (o que decide a qualidade).** Tarefa nova de IA (`podcast_script`), em três passos: (1) esqueleto do episódio a partir dos objetivos e das aulas: gancho, de 3 a 5 blocos, recapitulação, convite a voltar ao curso; (2) diálogo entre duas personas, uma que conduz e uma que pergunta como o aluno perguntaria, com as marcas de fala (pausa, reação, retomada); (3) conferência: cada afirmação precisa de uma aula de origem, e o que não tiver volta marcado para a revisão. A pessoa revisa e aprova o roteiro no estúdio antes de qualquer áudio.
 
+**Decisão de 22/11/2026: um episódio por curso, em torno de uma pergunta do público.** O formato de resumo acima foi trocado. O primeiro roteiro gerado de verdade (84 falas, curso "Minha primeira vaga") saiu com cara de aula repartida em falas: as 13 aulas em ordem, um ensinamento por aula, sempre pergunta, regra, exemplo e aprovação, e recapitulação no fim. Agora o episódio gira em torno de UMA pergunta do público (a do autor, se ele escrever; senão a IA escolhe), usa no máximo quatro aulas, em qualquer ordem, e tem quatro momentos: a dúvida, a virada, o caso, e amanhã. A segunda voz é outro adulto com opinião, não aluno nem entrevistador; não há recapitulação. Instruções `podcast_script@2026-11-22.2`.
+
 **Voz.** Duas opções na ElevenLabs, as duas documentadas:
 
 | Caminho | A favor | Contra |
@@ -98,8 +100,9 @@ Atualizado em 22/11/2026. O **mapa mental** e o **podcast** foram implementados 
 
 ### Podcast
 
-- Opcional por curso, desligado por padrão, em "Extras do curso" no passo Publicar: duração curta (cerca de 2 a 3 min) ou completa (5 a 7 min), a segunda voz da biblioteca e dois campos livres. A voz que conduz é sempre a do curso (ElevenLabs).
-- Roteiro em três passos de IA (`podcast_script`), com os prompts do piloto: gerar, conferir contra as aulas, reparar (até 2 vezes). Regras conferidas também no código; o que sobrar vira aviso na revisão.
+- Opcional por curso, desligado por padrão, em "Extras do curso" no passo Publicar: duração curta (cerca de 2 a 3 min) ou completa (5 a 7 min), a segunda voz da biblioteca, a pergunta do episódio (opcional) e dois campos livres. A voz que conduz é sempre a do curso (ElevenLabs).
+- **Um episódio por curso, em torno de uma pergunta do público** (decisão de 22/11/2026, seção 3): o formato de resumo do curso saiu com cara de aula repartida em falas. A pergunta é a do autor ou a que a IA escolhe, fica guardada no roteiro, é editável na revisão e aparece para o aluno como subtítulo.
+- Roteiro em três passos de IA (`podcast_script`): gerar, conferir contra as aulas, reparar (até 2 vezes). Regras conferidas também no código, incluindo os avisos de forma do formato novo (aulas demais, pingue-pongue, recapitulação, sem pergunta); o que sobrar vira aviso na revisão, sem bloquear a aprovação.
 - Revisão humana obrigatória numa página própria do estúdio; editar depois de aprovar volta para "a aprovar". Orçamento, aprovação do gasto, teto de 24 h e modo de demonstração como no vídeo.
 - Gravação no Text to Dialogue (`eleven_v4`) em partes de até 2.000 caracteres, sem pagar duas vezes a mesma parte, emendada com o volume nivelado. Áudio desatualizado não vai para o aluno.
 - O aluno ouve, muda a velocidade, lê a transcrição e baixa o MP3 na página do curso.

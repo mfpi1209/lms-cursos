@@ -49,7 +49,7 @@ export function podcastRecordingPlan(doc: CourseDocument): PodcastRecordingPlan 
   const over = parts.find((x) => x.chars > PODCAST_REQUEST_MAX_CHARS);
   if (over) throw new DomainError('VALIDATION', `Uma sequência de falas da mesma voz passa de ${PODCAST_REQUEST_MAX_CHARS} caracteres; divida as falas antes de gravar.`);
   const totalChars = podcastChars(lines);
-  const ruleIssues = validatePodcastScript(p.script, { lessonIds: courseLessonIds(doc), length: p.options.length, modules: doc.modules }).length;
+  const ruleIssues = validatePodcastScript(p.script, { lessonIds: courseLessonIds(doc), length: p.options.length }).length;
   return { scriptHash: podcastScriptHash(p.script.lines), voices: v.voices, names: v.names, lines, parts, totalChars, estimatedSeconds: estimatePodcastSeconds(totalChars), ruleIssues };
 }
 

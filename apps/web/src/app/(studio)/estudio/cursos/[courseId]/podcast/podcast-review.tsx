@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Check, CircleAlert, Plus, Trash2, Undo2 } from 'luc
 import {
   PODCAST_LENGTHS,
   PODCAST_LINE_MAX_CHARS,
+  PODCAST_SCRIPT_QUESTION_MAX,
   PODCAST_LINE_TYPES,
   PODCAST_LINE_TYPE_LABELS,
   estimatePodcastSeconds,
@@ -26,7 +27,7 @@ import { api, ApiError } from '@/lib/api';
 import { cn, formatDate } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Badge, Card } from '@/components/ui/card';
-import { Select, Textarea } from '@/components/ui/input';
+import { Field, Input, Select, Textarea } from '@/components/ui/input';
 import { SaveStatus, useDraft } from '@/components/studio/draft-provider';
 import { errorMessage, useApplyProposals } from '@/components/studio/wizard/agent-api';
 import { AUDIO_STATE_LABEL, SCRIPT_STATE_LABEL } from '@/components/studio/wizard/podcast-block';
@@ -46,6 +47,10 @@ const CHECK_LABELS: Record<string, string> = {
   ensinamento_sem_aula: 'Sem aula de origem',
   bloco_sem_exemplo: 'Bloco sem exemplo novo',
   palavra_proibida: 'Palavra proibida',
+  muitas_aulas: 'Aulas demais',
+  pingue_pongue: 'Pingue-pongue',
+  recapitulacao: 'Recapitulação',
+  sem_pergunta: 'Sem a pergunta do episódio',
 };
 
 interface PublicJob {
@@ -103,7 +108,7 @@ export function PodcastReview({ courseId, canEdit }: { courseId: string; canEdit
   const range = PODCAST_LENGTHS[length];
   const chars = podcastChars(lines);
   const lessons = React.useMemo(() => doc.modules.flatMap((m) => m.lessons.map((l) => ({ id: l.id, title: l.title, module: m.title }))), [doc.modules]);
-  const rules = React.useMemo(() => (script ? validatePodcastScript(script, { lessonIds: lessons.map((l) => l.id), length, modules: doc.modules }) : []), [script, lessons, length, doc.modules]);
+  const rules = React.useMemo(() => (script ? validatePodcastScript(script, { lessonIds: lessons.map((l) => l.id), length }) : []), [script, lessons, length]);
   const conference = (script?.warnings ?? []).filter((w) => w.origem === 'conferencia');
   const scriptState = podcastScriptState(podcast);
   const audioState = podcastAudioState(podcast);
@@ -120,6 +125,8 @@ export function PodcastReview({ courseId, canEdit }: { courseId: string; canEdit
 
   const patchLine = (id: string, patch: Partial<PodcastLine>, field: string) =>
     update((d) => setScript(d, (s) => ({ ...s, lines: s.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) })), { coalesce: `podcast.${id}.${field}` });
+  // a pergunta não entra na impressão: editá-la não desaprova o roteiro nem desatualiza o áudio
+  const patchQuestion = (pergunta: string) => update((d) => setScript(d, (s) => ({ ...s, pergunta: pergunta || undefined })), { coalesce: 'podcast.pergunta' });
   const removeLine = (id: string) => update((d) => setScript(d, (s) => ({ ...s, lines: s.lines.filter((l) => l.id !== id), warnings: s.warnings.filter((w) => w.falaId !== id) })));
   const moveLine = (id: string, delta: -1 | 1) =>
     update((d) =>
@@ -270,7 +277,7 @@ export function PodcastReview({ courseId, canEdit }: { courseId: string; canEdit
           <div>
             <h2 className="text-2xl">Roteiro do podcast</h2>
             <p className="mt-1 max-w-2xl text-sm text-fg-muted">
-              Revise cada fala. Ensinamento só do curso; exemplo pode ser novo, mas sem fato novo. Os exemplos novos estão destacados: mantenha, troque o texto ou remova. Editar depois de aprovar volta o roteiro para "a aprovar".
+              Uma conversa em torno de uma pergunta do público, respondida com o que o curso ensina. Revise cada fala. Ensinamento só do curso; exemplo pode ser novo, mas sem fato novo. Os exemplos novos estão destacados: mantenha, troque o texto ou remova. Editar uma fala depois de aprovar volta o roteiro para "a aprovar".
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -278,6 +285,17 @@ export function PodcastReview({ courseId, canEdit }: { courseId: string; canEdit
             <Badge tone={audioState === 'current' ? 'success' : audioState === 'stale' ? 'warning' : 'neutral'}>{AUDIO_STATE_LABEL[audioState]}</Badge>
           </div>
         </div>
+        <Field label="Pergunta do episódio" htmlFor="podcast-question" hint={script.pergunta?.trim() ? 'A dúvida do público que a conversa responde. O aluno vê a pergunta abaixo do título do podcast.' : 'Este roteiro não diz qual é a pergunta. Escreva a dúvida do público que a conversa responde.'}>
+          <Input
+            id="podcast-question"
+            value={script.pergunta ?? ''}
+            maxLength={PODCAST_SCRIPT_QUESTION_MAX}
+            disabled={!canEdit}
+            placeholder="Ex.: Sem experiência, eu tenho chance?"
+            onChange={(e) => patchQuestion(e.target.value)}
+            data-testid="podcast-question"
+          />
+        </Field>
         <dl className="grid gap-3 text-sm sm:grid-cols-4" data-testid="podcast-counters">
           <div><dt className="text-fg-muted">Caracteres</dt><dd className={cn('font-semibold', sizeTone)}>{chars.toLocaleString('pt-BR')} <span className="font-normal text-fg-muted">(alvo {range.minChars.toLocaleString('pt-BR')} a {range.maxChars.toLocaleString('pt-BR')})</span></dd></div>
           <div><dt className="text-fg-muted">Duração estimada</dt><dd className="font-semibold">{formatPodcastDuration(estimatePodcastSeconds(chars))}</dd></div>
@@ -311,7 +329,7 @@ export function PodcastReview({ courseId, canEdit }: { courseId: string; canEdit
                     <label className="sr-only" htmlFor={`quem-${l.id}`}>Quem fala na fala {idx + 1}</label>
                     <Select id={`quem-${l.id}`} className="w-auto min-w-36" value={l.quem} disabled={!canEdit} onChange={(e) => patchLine(l.id, { quem: e.target.value as 'A' | 'B' }, 'quem')}>
                       <option value="A">Voz 1 (conduz)</option>
-                      <option value="B">Voz 2 (pergunta)</option>
+                      <option value="B">Voz 2 (contraponto)</option>
                     </Select>
                     <label className="sr-only" htmlFor={`tipo-${l.id}`}>Tipo da fala {idx + 1}</label>
                     <Select id={`tipo-${l.id}`} className="w-auto min-w-36" value={l.tipo} disabled={!canEdit} onChange={(e) => patchLine(l.id, { tipo: e.target.value as PodcastLine['tipo'] }, 'tipo')}>

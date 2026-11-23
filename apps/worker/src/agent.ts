@@ -100,13 +100,14 @@ export async function processAgentRun(runId: string) {
     }
 
     if (run.task === 'podcast_script') {
-      // roteiro do podcast: gerar, conferir e reparar (até 2 reparos); vira proposta e vai para a revisão humana
+      // roteiro do podcast: um episódio em torno de uma pergunta do público (a do autor ou a que a IA escolhe);
+      // gerar, conferir e reparar (até 2 reparos); vira proposta e vai para a revisão humana
       const options = doc.extras?.podcast?.options;
       if (!options?.enabled) throw new Error('o podcast está desligado neste curso: ligue em "Extras do curso" antes de gerar o roteiro');
       const lessons = doc.modules.flatMap((m) => m.lessons.filter((l) => !agent.isPlaceholderGraph(l.graph)).map((l) => ({ id: l.id, title: l.title, moduleTitle: m.title, text: lessonPlainText(l) }))).filter((l) => l.text.trim());
       if (!lessons.length) throw new Error('nenhuma aula com cenas escritas: gere as aulas antes de pedir o roteiro do podcast');
-      const r = await proposePodcastScript(set, { title: doc.title, length: options.length, objectives: doc.objectives.map((o) => o.title), audience: await podcastAudience(run.workspaceId, doc), lessons, exampleContexts: options.exampleContexts, avoid: options.avoid }, { log });
-      const payload = { script: { titulo: r.titulo, length: options.length, blocos: r.blocos, lines: r.lines, warnings: r.warnings, generatedAt: new Date().toISOString() } };
+      const r = await proposePodcastScript(set, { title: doc.title, length: options.length, objectives: doc.objectives.map((o) => o.title), audience: await podcastAudience(run.workspaceId, doc), lessons, question: options.question, exampleContexts: options.exampleContexts, avoid: options.avoid }, { log });
+      const payload = { script: { titulo: r.titulo, ...(r.pergunta ? { pergunta: r.pergunta } : {}), length: options.length, blocos: r.blocos, lines: r.lines, warnings: r.warnings, generatedAt: new Date().toISOString() } };
       const summary = { ...agent.proposalSummary('podcast_script', payload), requested: lessons.length, repairs: r.meta.repairs };
       if (!(await stillRunning(runId))) return log(`[agent] run ${runId} cancelada durante a execução; proposta descartada`);
       const previous = await agent.latestOpenProposal(db, run.courseId, 'podcast_script');

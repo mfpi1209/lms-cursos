@@ -294,7 +294,7 @@ export default async function CourseOverviewPage({ params }: { params: Promise<{
       />
 
       {/* podcast: só quando a versão publicada tem o podcast ligado, com roteiro aprovado e áudio que bate com ele */}
-      {podcast && <CoursePodcast enrollmentId={enrollmentId} lines={podcast.lines.map((l) => ({ quem: l.quem, texto: l.texto }))} durationSeconds={podcast.audio.durationSeconds} />}
+      {podcast && <CoursePodcast enrollmentId={enrollmentId} question={podcast.pergunta} lines={podcast.lines.map((l) => ({ quem: l.quem, texto: l.texto }))} durationSeconds={podcast.audio.durationSeconds} />}
 
       {report && (
         <section aria-labelledby="objectives-heading" className="space-y-4">

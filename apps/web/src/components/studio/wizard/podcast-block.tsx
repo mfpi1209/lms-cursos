@@ -7,6 +7,7 @@ import {
   PODCAST_FREE_TEXT_MAX,
   PODCAST_LENGTHS,
   PODCAST_LENGTH_KEYS,
+  PODCAST_QUESTION_MAX,
   podcastAudioState,
   podcastScriptState,
   type CourseDocument,
@@ -18,7 +19,7 @@ import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Badge } from '@/components/ui/card';
-import { Checkbox, Field, Select, Textarea } from '@/components/ui/input';
+import { Checkbox, Field, Input, Select, Textarea } from '@/components/ui/input';
 import { useDraft } from '@/components/studio/draft-provider';
 import { lessonStats } from './wizard-state';
 import { RUN_ACTIVE, cancelRun, errorMessage, formatElapsed, isStalled, useAiCapabilities, useApplyProposals, useElapsedSeconds, type AgentProposal, type AgentRun } from './agent-api';
@@ -62,7 +63,8 @@ export function suggestSecondVoice(voices: readonly LibraryVoice[], doc: Pick<Co
 
 /**
  * "Podcast do curso" no bloco de extras do passo Publicar: desligado por padrão (nada é gerado, cobrado ou
- * mostrado). Ligado, o autor escolhe a duração, a segunda voz e os dois campos livres, pede o roteiro à IA (tarefa
+ * mostrado). Ligado, o autor escolhe a duração, a segunda voz, a pergunta do episódio (opcional; em branco, a IA
+ * escolhe) e os dois campos livres, pede o roteiro à IA (tarefa
  * `podcast_script`) e leva a proposta para a revisão, que fica na página própria do podcast (revisar, aprovar,
  * orçar e gravar).
  */
@@ -222,7 +224,7 @@ export function PodcastBlock() {
         <span className="grid h-9 w-9 place-items-center rounded-xl bg-ai-soft text-ai"><Headphones className="h-5 w-5" aria-hidden="true" /></span>
         <div>
           <h3 id="podcast-title" className="font-display text-lg font-bold">Podcast do curso</h3>
-          <p className="text-sm text-fg-muted">Uma conversa de duas vozes sobre o curso, para o aluno ouvir quando quiser. A voz do curso conduz; a segunda voz pergunta como o aluno perguntaria.</p>
+          <p className="text-sm text-fg-muted">Uma conversa de duas vozes em torno de uma pergunta do público, respondida com o que o curso ensina, para o aluno ouvir quando quiser. A voz do curso conduz; a segunda voz opina, duvida e traz o lado prático.</p>
         </div>
       </div>
 
@@ -279,6 +281,10 @@ export function PodcastBlock() {
               </Field>
             </div>
 
+            <Field label="Pergunta do episódio (opcional)" htmlFor="podcast-question" hint="Uma dúvida real do público, do jeito que ele diria. Em branco, a IA escolhe.">
+              <Input id="podcast-question" maxLength={PODCAST_QUESTION_MAX} value={options.question ?? ''} placeholder="Ex.: Sem experiência, eu tenho chance?" onChange={(e) => patchOptions({ question: e.target.value || undefined }, 'podcast.question')} data-testid="podcast-question" />
+            </Field>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Contextos que quero nos exemplos (opcional)" htmlFor="podcast-contexts" hint="Ex.: comércio de bairro, primeiro estágio, transporte público.">
                 <Textarea id="podcast-contexts" rows={3} maxLength={PODCAST_FREE_TEXT_MAX} value={options.exampleContexts ?? ''} onChange={(e) => patchOptions({ exampleContexts: e.target.value || undefined }, 'podcast.contexts')} />
@@ -323,7 +329,7 @@ export function PodcastBlock() {
                     {busy === 'start' ? 'Pedindo…' : scriptState === 'none' ? 'Gerar roteiro do podcast' : 'Gerar outro roteiro'}
                   </Button>
                   <p className="text-xs text-fg-muted">
-                    {lessonsWithScenes === 0 ? 'Escreva as aulas antes.' : !options.secondVoice ? 'Escolha a segunda voz antes.' : ai.caps?.provider === 'fake' ? 'Modo de demonstração: roteiro-modelo tirado das primeiras frases de cada aula.' : 'Usa só a IA de texto (centavos de dólar). A gravação é paga à parte, com orçamento.'}
+                    {lessonsWithScenes === 0 ? 'Escreva as aulas antes.' : !options.secondVoice ? 'Escolha a segunda voz antes.' : ai.caps?.provider === 'fake' ? 'Modo de demonstração: roteiro-modelo com a pergunta e frases de até quatro aulas.' : 'Usa só a IA de texto (centavos de dólar). A gravação é paga à parte, com orçamento.'}
                   </p>
                 </div>
               </div>

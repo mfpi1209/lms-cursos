@@ -15,11 +15,12 @@ function clock(s: number): string {
 const speedLabel = (v: number) => `${v.toLocaleString('pt-BR')}×`;
 
 /**
- * Bloco "Podcast do curso" da página do curso: tocar e pausar, barra de tempo, velocidade (1×, 1,25×, 1,5×), a
+ * Bloco "Podcast do curso" da página do curso: uma conversa em torno de uma pergunta do público, respondida com o que
+ * o curso ensina. A pergunta do episódio aparece como subtítulo quando existe (roteiros antigos não têm). Tocar e pausar, barra de tempo, velocidade (1×, 1,25×, 1,5×), a
  * transcrição num bloco que abre (quem fala como "Voz 1" e "Voz 2") e "Baixar MP3". O áudio vem da rota da matrícula,
  * que só serve à própria matrícula e à equipe. Só aparece quando a versão publicada tem áudio que bate com o roteiro.
  */
-export function CoursePodcast({ enrollmentId, lines, durationSeconds }: { enrollmentId: string; lines: ReadonlyArray<{ quem: PodcastSpeaker; texto: string }>; durationSeconds: number }) {
+export function CoursePodcast({ enrollmentId, question, lines, durationSeconds }: { enrollmentId: string; question?: string | null; lines: ReadonlyArray<{ quem: PodcastSpeaker; texto: string }>; durationSeconds: number }) {
   const audioRef = React.useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = React.useState(false);
   const [time, setTime] = React.useState(0);
@@ -52,7 +53,12 @@ export function CoursePodcast({ enrollmentId, lines, durationSeconds }: { enroll
           <h2 id="podcast-heading" className="text-[28px] leading-tight text-fg sm:text-[32px]">
             Podcast do curso
           </h2>
-          <p className="mt-1 max-w-prose text-[15px] text-fg-muted">Uma conversa sobre o que o curso ensina, para ouvir no ônibus, na fila ou quando quiser revisar. {clock(durationSeconds)} de áudio.</p>
+          {question && (
+            <p className="mt-1 max-w-prose text-lg font-medium text-fg" data-testid="podcast-question">
+              {question}
+            </p>
+          )}
+          <p className="mt-1 max-w-prose text-[15px] text-fg-muted">Uma conversa em torno de uma pergunta do público, respondida com o que o curso ensina. Para ouvir no ônibus, na fila ou quando quiser revisar. {clock(durationSeconds)} de áudio.</p>
         </div>
         <a href={`${src}?download=1`} download className={btn} data-testid="podcast-download">
           <Download className="size-4" aria-hidden="true" />

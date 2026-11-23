@@ -2,11 +2,11 @@ import { z } from 'zod';
 import type { CourseDocument } from './course';
 
 /**
- * Podcast do curso: uma conversa de duas vozes sobre o curso, gravada no ElevenLabs (Text to Dialogue). É um extra
- * OPCIONAL por curso (desligado por padrão). Fica no documento do curso (`extras.podcast`), para ser congelado em
- * cada versão publicada junto com o resto:
- * - `options`: ligado ou não, duração, a segunda voz e os dois campos livres do autor;
- * - `script`: o roteiro (falas), com os avisos da conferência e a aprovação humana;
+ * Podcast do curso: UM episódio de duas vozes em torno de UMA pergunta do público, respondida com o que o curso
+ * ensina, gravado no ElevenLabs (Text to Dialogue). É um extra OPCIONAL por curso (desligado por padrão). Fica no
+ * documento do curso (`extras.podcast`), para ser congelado em cada versão publicada junto com o resto:
+ * - `options`: ligado ou não, duração, a segunda voz, a pergunta do autor (opcional) e os dois campos livres;
+ * - `script`: o roteiro (a pergunta do episódio e as falas), com os avisos da conferência e a aprovação humana;
  * - `audio`: o MP3 gravado, com a impressão do roteiro de onde saiu.
  *
  * A aprovação e o áudio guardam a impressão (`podcastScriptHash`) das falas. Editar uma fala muda a impressão:
@@ -46,6 +46,15 @@ export const PODCAST_MAX_LINES = 240;
 export const PODCAST_CHARS_PER_SECOND = 15;
 /** Campos livres do autor. */
 export const PODCAST_FREE_TEXT_MAX = 600;
+/** Pergunta do episódio pedida pelo autor (uma dúvida do público, do jeito que ele diria). */
+export const PODCAST_QUESTION_MAX = 140;
+/** Pergunta do episódio guardada no roteiro (a do autor ou a que a IA escolheu; com folga para a revisão). */
+export const PODCAST_SCRIPT_QUESTION_MAX = 200;
+/** Aulas distintas acima disso viram aviso: o episódio responde a uma pergunta, não resume o curso. */
+export const PODCAST_MAX_LESSONS = 5;
+/** Falas curtas (menos de 80 caracteres) alternando as vozes: mais de 6 seguidas é pingue-pongue. */
+export const PODCAST_SHORT_LINE_CHARS = 80;
+export const PODCAST_PING_PONG_MAX = 6;
 
 export const PodcastLineSchema = z.object({
   /** identificador estável da fala (os avisos e o áudio apontam para ele) */
@@ -86,6 +95,8 @@ export type PodcastApproval = z.infer<typeof PodcastApprovalSchema>;
 
 export const PodcastScriptSchema = z.object({
   titulo: z.string().max(200).default(''),
+  /** pergunta do público em torno da qual o episódio gira (a do autor ou a que a IA escolheu); roteiros antigos não têm */
+  pergunta: z.string().max(PODCAST_SCRIPT_QUESTION_MAX).optional(),
   /** duração pedida quando o roteiro foi gerado */
   length: z.enum(['curto', 'completo']).optional(),
   blocos: z.array(PodcastBlockSchema).max(60).default([]),
@@ -103,6 +114,8 @@ export const PodcastOptionsSchema = z.object({
   length: z.enum(['curto', 'completo']).default('curto'),
   /** segunda voz (ElevenLabs): ausente = a sugerida pela biblioteca */
   secondVoice: z.object({ voiceId: z.string().min(1).max(120), voiceName: z.string().max(120).optional() }).optional(),
+  /** pergunta do episódio pedida pelo autor; ausente = a IA escolhe */
+  question: z.string().max(PODCAST_QUESTION_MAX).optional(),
   /** contextos que o autor quer nos exemplos novos */
   exampleContexts: z.string().max(PODCAST_FREE_TEXT_MAX).optional(),
   /** o que evitar */
@@ -155,7 +168,7 @@ function hash64(s: string): string {
   return h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
 }
 
-/** Impressão das falas: quem fala e o texto, na ordem (tipo e aula não mudam o áudio). */
+/** Impressão das falas: quem fala e o texto, na ordem (tipo, aula, pergunta e blocos não mudam o áudio). */
 export function podcastScriptHash(lines: readonly Pick<PodcastLine, 'quem' | 'texto'>[]): string {
   return hash64(JSON.stringify(lines.map((l) => [l.quem, l.texto.trim()])));
 }
@@ -191,11 +204,11 @@ export function podcastOf(doc: { extras?: { podcast?: CoursePodcast } }): Course
  * O que o aluno recebe de uma versão publicada: as falas e o áudio, só quando o podcast está ligado, o roteiro está
  * aprovado e o áudio bate com ele. Qualquer outro caso: null (o bloco não aparece).
  */
-export function publishedPodcastOf(doc: { extras?: { podcast?: CoursePodcast } }): { lines: PodcastLine[]; audio: PodcastAudio; titulo: string } | null {
+export function publishedPodcastOf(doc: { extras?: { podcast?: CoursePodcast } }): { lines: PodcastLine[]; audio: PodcastAudio; titulo: string; pergunta: string | null } | null {
   const p = podcastOf(doc);
   if (!p?.options.enabled || !p.script || !p.audio) return null;
   if (podcastAudioState(p) !== 'current') return null;
-  return { lines: p.script.lines, audio: p.audio, titulo: p.script.titulo };
+  return { lines: p.script.lines, audio: p.audio, titulo: p.script.titulo, pergunta: p.script.pergunta?.trim() || null };
 }
 
 /** Grava o roteiro aprovado (impressão das falas atuais, quem aprovou e quando). */
@@ -263,7 +276,19 @@ export function formatPodcastDuration(seconds: number): string {
 /* Validação determinística (o que o código confere sem IA)            */
 /* ------------------------------------------------------------------ */
 
-export const PODCAST_RULE_TYPES = ['tamanho', 'fala_longa', 'fala_vazia', 'aula_inexistente', 'ensinamento_sem_aula', 'bloco_sem_exemplo', 'palavra_proibida'] as const;
+export const PODCAST_RULE_TYPES = [
+  'tamanho',
+  'fala_longa',
+  'fala_vazia',
+  'aula_inexistente',
+  'ensinamento_sem_aula',
+  'bloco_sem_exemplo',
+  'palavra_proibida',
+  'muitas_aulas',
+  'pingue_pongue',
+  'recapitulacao',
+  'sem_pergunta',
+] as const;
 export type PodcastRuleType = (typeof PODCAST_RULE_TYPES)[number];
 
 export interface PodcastRuleIssue {
@@ -279,22 +304,48 @@ function fold(s: string): string {
 
 const FORBIDDEN = /\b(podcasts?|episodios?|ouvintes?)\b/;
 
-/** Blocos do roteiro: os da IA; sem eles, um por módulo do curso (só os módulos citados nas falas). */
-function blocksOf(script: Pick<PodcastScript, 'blocos' | 'lines'>, modules?: ReadonlyArray<{ title: string; lessons: ReadonlyArray<{ id: string }> }>): PodcastBlock[] {
-  if (script.blocos.length) return script.blocos.filter((b) => b.aulaIds.length);
-  if (!modules) return [];
-  const cited = new Set(script.lines.map((l) => l.aulaId).filter(Boolean));
-  return modules.map((m) => ({ tema: m.title, aulaIds: m.lessons.map((l) => l.id) })).filter((b) => b.aulaIds.some((id) => cited.has(id)));
+/**
+ * Blocos do roteiro: os momentos da conversa que a IA marcou (a dúvida, a virada, o caso, e amanhã). Sem blocos, não
+ * há o que conferir: o episódio não segue os módulos do curso, então não se exige um exemplo por módulo.
+ */
+function blocksOf(script: Pick<PodcastScript, 'blocos'>): PodcastBlock[] {
+  return script.blocos.filter((b) => b.aulaIds.length);
+}
+
+/** Sequências de mais de 6 falas curtas alternando A e B (pingue-pongue): a primeira fala e o tamanho de cada uma. */
+function pingPongRuns(lines: readonly PodcastLine[]): Array<{ start: PodcastLine; count: number }> {
+  const runs: Array<{ start: PodcastLine; count: number }> = [];
+  let start: PodcastLine | null = null;
+  let count = 0;
+  let prev: PodcastLine | null = null;
+  const close = () => {
+    if (start && count > PODCAST_PING_PONG_MAX) runs.push({ start, count });
+  };
+  for (const l of lines) {
+    const t = l.texto.trim();
+    const short = !!t && t.length < PODCAST_SHORT_LINE_CHARS;
+    if (short && prev && start && prev.quem !== l.quem) count++;
+    else {
+      close();
+      start = short ? l : null;
+      count = short ? 1 : 0;
+    }
+    prev = short ? l : null;
+  }
+  close();
+  return runs;
 }
 
 /**
  * Regras conferidas no código: tamanho total dentro da faixa da duração, nenhuma fala acima de 230 caracteres ou
- * vazia, `aulaId` que existe no curso, ensinamento com aula, pelo menos um exemplo novo por bloco, ninguém diz
- * "podcast", "episódio" nem "ouvinte".
+ * vazia, `aulaId` que existe no curso, ensinamento com aula, pelo menos um exemplo novo por bloco (bloco = momento da
+ * conversa), ninguém diz "podcast", "episódio" nem "ouvinte". Avisos de forma do episódio em torno de uma pergunta:
+ * mais de 5 aulas citadas, pingue-pongue de falas curtas, recapitulação e roteiro sem a pergunta.
+ * Nenhuma regra exige todas as aulas nem a ordem do curso. Nenhuma bloqueia a aprovação: tudo vira aviso na revisão.
  */
 export function validatePodcastScript(
-  script: Pick<PodcastScript, 'blocos' | 'lines'>,
-  ctx: { lessonIds: Iterable<string>; length: PodcastLength; modules?: ReadonlyArray<{ title: string; lessons: ReadonlyArray<{ id: string }> }> },
+  script: Pick<PodcastScript, 'blocos' | 'lines'> & { pergunta?: string | null },
+  ctx: { lessonIds: Iterable<string>; length: PodcastLength },
 ): PodcastRuleIssue[] {
   const issues: PodcastRuleIssue[] = [];
   const lessonIds = new Set(ctx.lessonIds);
@@ -316,10 +367,16 @@ export function validatePodcastScript(
     const m = FORBIDDEN.exec(fold(t));
     if (m) issues.push({ tipo: 'palavra_proibida', falaId: l.id, trecho: m[0], explicacao: `Ninguém diz "podcast", "episódio" nem "ouvinte"; a fala usa "${m[0]}".` });
   }
-  for (const b of blocksOf(script, ctx.modules)) {
+  for (const b of blocksOf(script)) {
     const ids = new Set(b.aulaIds);
     if (!script.lines.some((l) => l.tipo === 'exemplo_novo' && l.aulaId && ids.has(l.aulaId))) issues.push({ tipo: 'bloco_sem_exemplo', trecho: b.tema, explicacao: `O bloco "${b.tema}" não tem nenhum exemplo novo.` });
   }
+  // forma do episódio: uma pergunta, poucas aulas, ritmo variado, sem recapitulação
+  const cited = new Set(script.lines.map((l) => l.aulaId).filter((id): id is string => !!id));
+  if (cited.size > PODCAST_MAX_LESSONS) issues.push({ tipo: 'muitas_aulas', explicacao: `O roteiro cita ${cited.size} aulas. O episódio responde a uma pergunta: fique com as que ajudam a responder (no máximo quatro) e deixe o resto de fora.` });
+  for (const r of pingPongRuns(script.lines)) issues.push({ tipo: 'pingue_pongue', falaId: r.start.id, trecho: r.start.texto.trim().slice(0, 80), explicacao: `A partir desta fala, ${r.count} falas curtas seguidas alternando as vozes. Junte algumas numa história ou num raciocínio contado em três ou quatro falas seguidas da mesma pessoa.` });
+  for (const l of script.lines) if (l.tipo === 'recapitulacao') issues.push({ tipo: 'recapitulacao', falaId: l.id, trecho: l.texto.trim().slice(0, 80), explicacao: 'O episódio não recapitula. Termine numa pergunta devolvida a quem ouve ou numa ação pequena para fazer hoje.' });
+  if (!script.pergunta?.trim()) issues.push({ tipo: 'sem_pergunta', explicacao: 'O roteiro não diz qual é a pergunta do episódio. Escreva a dúvida do público que a conversa responde.' });
   return issues;
 }
 
