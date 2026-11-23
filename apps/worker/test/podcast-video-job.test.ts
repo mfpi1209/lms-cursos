@@ -482,18 +482,18 @@ describe('produção do podcast em vídeo no worker (clientes falsos, ffmpeg rea
     expect(h2.cinematic.length).toBe(0);
   }, 300_000);
 
-  it('apresentador real sem a captura registrada: nada é enviado, falha retomável com a explicação', async () => {
+  it('apresentador real sem a captura registrada: nada é gravado nem enviado, falha retomável com a explicação', async () => {
     const job = await createJob({ lines: shortLines(' real-ausente'), realA: { captureId: 'pcap_que_nao_existe' } });
     const dialogue = fakeDialogue();
     const heygen = fakeHeygen();
     const o = { dialogue: dialogue.client, heygen: heygen.client, download, config: REAL, log: noLog };
-    await processPodcastVideoJob(job.id, o);
-    await approveVideo(job.id);
+    // a voz clonada também é da pessoa: sem a autorização, nem o áudio é gravado
     await processPodcastVideoJob(job.id, o);
     const failed = await get(job.id);
     expect(failed.status).toBe('failed');
     expect(failed.resumable).toBe(1);
     expect(failed.lastError).toMatch(/autorização do apresentador real/);
+    expect(dialogue.calls.length).toBe(0);
     expect(heygen.calls()).toBe(0);
     await podcastVideo.cancelPodcastVideoJob(db, job.id);
   }, 180_000);

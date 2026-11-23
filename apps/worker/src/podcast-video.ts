@@ -324,6 +324,13 @@ async function processAudioStage(job: Job, dir: string, cfg: MediaProviderConfig
       await podcastVideo.failPodcastVideoJob(db, job.id, PODCAST_VIDEO_SIM_WORKER_REAL_JOB, { resumable: true });
       return;
     }
+    // apresentador real: a voz clonada só é usada com a autorização ainda registrada
+    for (const side of ['A', 'B'] as const) {
+      if (!(await realPresenterAuthorized(job, side))) {
+        await podcastVideo.failPodcastVideoJob(db, job.id, `${input.presenters[side].name}: ${REAL_PRESENTER_GONE}`, { resumable: true });
+        return;
+      }
+    }
     recorded = await recordParts(job, dir, cfg, opts, log);
     partFiles = recorded.map((r) => r.file);
   }

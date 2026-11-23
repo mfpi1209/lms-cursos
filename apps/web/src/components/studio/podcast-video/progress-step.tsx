@@ -35,6 +35,7 @@ export function ProgressStep({ job, canEdit, busy, onCancel, onResume }: {
         {!job.simulated && job.costEstimatedUsd ? ` · aprovado até agora: ${usd(job.costEstimatedUsd)}` : ''}
       </p>
       {working && <p className="text-fg-muted">A tela se atualiza sozinha. Pode sair e voltar depois: a produção continua.</p>}
+      {working && !job.simulated && <p className="text-fg-muted">Cancelar impede novos pedidos. O que já foi pedido ao ElevenLabs ou ao HeyGen é cobrado mesmo assim, e fica guardado para uma retomada.</p>}
       {job.lastError && <Notice tone={job.status === 'failed' ? 'danger' : 'paid'}>{job.lastError}</Notice>}
       {job.status === 'failed' && !job.resumable && (
         <Notice tone="danger" role="alert">

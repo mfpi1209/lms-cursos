@@ -252,7 +252,7 @@ describe('produções do podcast em vídeo (course_podcast_video_jobs)', () => {
     for (const id of [planningNew, generatingMid]) await cancelPodcastVideoJob(db, id);
   });
 
-  it('gasto: entra no teto de 24 h de mídia (real; simulado e cancelado não contam)', async () => {
+  it('gasto: entra no teto de 24 h de mídia (real; simulado não conta; parado no meio conta o que pode ter sido cobrado)', async () => {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
     const before = await mediaSpendSince(db, { workspaceId: seeded.workspaceId, since });
     const vidBefore = await podcastVideoSpendSince(db, { workspaceId: seeded.workspaceId, since });
@@ -284,6 +284,25 @@ describe('produções do podcast em vídeo (course_podcast_video_jobs)', () => {
     const canceled = await createPodcastVideoJob(db, jobInput(c3, { costEstimatedUsd: 5 }));
     await cancelPodcastVideoJob(db, canceled.id);
     expect((await mediaSpendSince(db, { workspaceId: seeded.workspaceId, since })).committedUsd).toBeCloseTo(done.committedUsd, 5);
+    // cancelado depois de pagar o áudio (sem a segunda aprovação): conta o que foi pago
+    const c4 = await newCourse();
+    const paidAudio = await createPodcastVideoJob(db, jobInput(c4, { costEstimatedUsd: 0.5 }));
+    await claimPodcastVideoJob(db, paidAudio.id);
+    await awaitPodcastVideoApproval(db, paidAudio.id, { videoQuote: quote(3), costActualUsd: 0.2, creditsActual: 10, durationSeconds: 20 });
+    await cancelPodcastVideoJob(db, paidAudio.id);
+    expect((await mediaSpendSince(db, { workspaceId: seeded.workspaceId, since })).committedUsd).toBeCloseTo(done.committedUsd + 0.2, 5);
+    // cancelado ou com falha depois da segunda aprovação: tomadas podem ter sido pedidas, vale o aprovado
+    const c5 = await newCourse();
+    const midVideo = await createPodcastVideoJob(db, jobInput(c5, { costEstimatedUsd: 0.5 }));
+    await claimPodcastVideoJob(db, midVideo.id);
+    await awaitPodcastVideoApproval(db, midVideo.id, { videoQuote: quote(3), costActualUsd: 0.2, creditsActual: 10, durationSeconds: 20 });
+    await approvePodcastVideoStage(db, midVideo.id, { approvedBy: userId, usd: 3 });
+    await claimPodcastVideoJob(db, midVideo.id);
+    await failPodcastVideoJob(db, midVideo.id, 'o HeyGen recusou uma tomada', { resumable: true });
+    expect((await mediaSpendSince(db, { workspaceId: seeded.workspaceId, since })).committedUsd).toBeCloseTo(done.committedUsd + 0.2 + 3.5, 5);
+    await resumePodcastVideoJob(db, midVideo.id);
+    await cancelPodcastVideoJob(db, midVideo.id);
+    expect((await mediaSpendSince(db, { workspaceId: seeded.workspaceId, since })).committedUsd).toBeCloseTo(done.committedUsd + 0.2 + 3.5, 5);
   });
 
   it('reaproveitamento por chave: partes completas (com trechos) e tomadas/clipes com vídeo, do mesmo modo', async () => {

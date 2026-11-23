@@ -334,9 +334,16 @@ export async function sweepStalePodcastVideoJobs(db: DbOrTx, input: { maxAgeMs: 
     .returning({ id: t.id });
 }
 
-/** Gasto do podcast em vídeo desde `since` (só real, não cancelado): entra no teto de 24 h de mídia. */
+/**
+ * Gasto do podcast em vídeo desde `since` (só real): entra no teto de 24 h de mídia. A conta é conservadora, porque o
+ * que já foi pedido ao fornecedor é cobrado mesmo que a produção pare depois:
+ * - pronta: o custo real;
+ * - cancelada: o custo real; se a etapa de vídeo já tinha sido aprovada (tomadas podem ter sido pedidas), o maior
+ *   entre o real e o aprovado;
+ * - aberta, esperando aprovação ou com falha: o maior entre o real e o aprovado.
+ */
 export async function podcastVideoSpendSince(db: DbOrTx, input: { workspaceId: string; courseId?: string; since: Date }) {
-  const conds = [eq(t.workspaceId, input.workspaceId), eq(t.simulated, 0), gte(t.createdAt, input.since), sql`${t.status} <> 'canceled'`];
+  const conds = [eq(t.workspaceId, input.workspaceId), eq(t.simulated, 0), gte(t.createdAt, input.since)];
   if (input.courseId) conds.push(eq(t.courseId, input.courseId));
   const zero = { actualUsd: 0, estimatedUsd: 0, openEstimatedUsd: 0, committedUsd: 0, items: 0, openItems: 0 };
   let rows;
@@ -346,8 +353,10 @@ export async function podcastVideoSpendSince(db: DbOrTx, input: { workspaceId: s
         actual: sql<number>`coalesce(sum(${t.costActualUsd}), 0)`,
         estimated: sql<number>`coalesce(sum(${t.costEstimatedUsd}), 0)`,
         openEstimated: sql<number>`coalesce(sum(case when ${t.status} in ('queued','running') then ${t.costEstimatedUsd} else 0 end), 0)`,
-        // aberto ou esperando a segunda aprovação: vale o maior entre o aprovado e o já gasto; fechado: o gasto real
-        committed: sql<number>`coalesce(sum(case when ${t.status} in ('succeeded','failed') then coalesce(${t.costActualUsd}, ${t.costEstimatedUsd}, 0) else greatest(coalesce(${t.costActualUsd}, 0), coalesce(${t.costEstimatedUsd}, 0)) end), 0)`,
+        committed: sql<number>`coalesce(sum(case
+          when ${t.status} = 'succeeded' then coalesce(${t.costActualUsd}, ${t.costEstimatedUsd}, 0)
+          when ${t.status} = 'canceled' and not (${t.state} ? 'videoApproval') then coalesce(${t.costActualUsd}, 0)
+          else greatest(coalesce(${t.costActualUsd}, 0), coalesce(${t.costEstimatedUsd}, 0)) end), 0)`,
         items: sql<number>`count(*)`,
         openItems: sql<number>`count(*) filter (where ${t.status} in ('queued','running'))`,
       })
