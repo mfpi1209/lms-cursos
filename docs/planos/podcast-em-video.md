@@ -186,3 +186,15 @@ O que isto responde da seção 9:
 Continua em aberto, para a etapa 2 (vídeo, US$ 1,97, ainda não aprovada): avatar em silêncio longo, limite de duração de uma tomada, tempo de geração no HeyGen. O clipe da dupla não entra neste piloto (tela dividida).
 
 Arquivos do teste em `podcast-cursos/_trabalho/piloto-video/`: `piloto-previa-montagem.mp4` (som de verdade, cartões no lugar dos apresentadores), `piloto-audio-mestre.mp3` e `piloto-parte-bruta.mp3`.
+
+### Decisão do dono depois da etapa 1: visual sentado antes do vídeo
+
+Antes de aprovar o vídeo, o dono perguntou se o HeyGen entregaria duas pessoas sentadas conversando, como no Flow. Não entregaria com o que existe hoje:
+
+- os visuais dos dois apresentadores do piloto são todos em pé, no Estúdio jovem 7 (ver `podcast-cursos/_trabalho/piloto-video/visuais-disponiveis.jpg`);
+- o HeyGen gera um apresentador por vez; não gera duas pessoas falando na mesma imagem. O plano aberto do módulo é a tela dividida ou o clipe mudo da dupla;
+- o que já é do Flow é o ritmo dos cortes.
+
+Resposta do dono (23/11/2026): **"Visual sentado igual flow"**. A etapa de vídeo (US$ 1,97) não foi aprovada e a produção fica parada na revisão. Primeiro vem um visual sentado à mesa de podcast para cada apresentador, que é da frente do apresentador real; o pedido está na nota `pedido-visual-sentado-podcast.md` da pasta de notas das sessões. Com os visuais prontos, a produção parada é descartada, escolhem-se os visuais novos e o áudio já gravado é reaproveitado sem custo.
+
+A decisão entre "duas faixas inteiras" e "só o que vai ao ar" continua em aberto: só faz sentido depois de ver o primeiro vídeo.
