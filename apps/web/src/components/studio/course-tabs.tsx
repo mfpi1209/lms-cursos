@@ -59,6 +59,10 @@ export function CourseChrome({ courseId, status, latestVersionNumber }: CourseCh
     { href: `${base}/materiais`, label: 'Materiais', active: pathname.startsWith(`${base}/materiais`) },
     // só aparece quando alguma cena tem gravação de tela própria (linha "Vídeo próprio:" do roteiro)
     ...(hasScreenRecordings ? [{ href: `${base}/gravacoes`, label: 'Gravações de tela', active: pathname.startsWith(`${base}/gravacoes`) }] : []),
+    // só aparece com o podcast do curso ligado (ou quando já se está na tela)
+    ...(document.extras?.podcast?.options.enabled || pathname.startsWith(`${base}/podcast-video`)
+      ? [{ href: `${base}/podcast-video`, label: 'Podcast em vídeo', active: pathname.startsWith(`${base}/podcast-video`) }]
+      : []),
     { href: `${base}/assistir`, label: 'Assistir e marcar', active: pathname.startsWith(`${base}/assistir`) },
     { href: `${base}/revisao`, label: 'Revisão e publicação', active: pathname.startsWith(`${base}/revisao`) },
     { href: `${base}/matriculas`, label: 'Matrículas', active: pathname.startsWith(`${base}/matriculas`) },

@@ -10,6 +10,7 @@
     "./compose": "./src/compose/index.ts",
     "./layout": "./src/compose/layout.ts",
     "./adjust": "./src/adjust.ts",
+    "./mind-map-image": "./src/mind-map-image.ts",
     "./timing": "./src/compose/timing.ts"
   },
   "scripts": {

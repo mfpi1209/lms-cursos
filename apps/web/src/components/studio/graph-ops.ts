@@ -540,8 +540,39 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return ak.length === bk.length && ak.every((k) => deepEqual(ao[k], bo[k]));
 }
 
-/** Cópia do documento sem a propriedade `media` de nenhum nó. */
-export function stripMedia(doc: CourseDocument): CourseDocument {
+/**
+ * Campos do podcast que só o servidor grava (worker: `audio`; rota de aprovação: `script.approval`). Contam como
+ * mídia no rebase estreito: o autosave nunca os sobrescreve (ver `keepServerPodcastFields`).
+ */
+function stripServerPodcast(doc: CourseDocument): CourseDocument {
+  const p = doc.extras?.podcast;
+  if (!p || (!p.audio && !p.script?.approval)) return doc;
+  const { audio: _a, ...rest } = p;
+  const script = rest.script ? (({ approval: _ap, ...sc }) => sc)(rest.script) : undefined;
+  return { ...doc, extras: { ...doc.extras, podcast: { ...rest, ...(script ? { script } : {}) } } };
+}
+
+/** Traz para `local` o áudio e a aprovação do podcast que estão no servidor. */
+function withServerPodcast(local: CourseDocument, server: CourseDocument): CourseDocument {
+  const sp = server.extras?.podcast;
+  const lp = local.extras?.podcast;
+  if (!lp) return local;
+  if (deepEqual(lp.audio, sp?.audio) && deepEqual(lp.script?.approval, sp?.script?.approval)) return local;
+  const next = { ...lp };
+  if (sp?.audio) next.audio = sp.audio;
+  else delete next.audio;
+  if (next.script) {
+    const script = { ...next.script };
+    if (sp?.script?.approval) script.approval = sp.script.approval;
+    else delete script.approval;
+    next.script = script;
+  }
+  return { ...local, extras: { ...local.extras, podcast: next } };
+}
+
+/** Cópia do documento sem a propriedade `media` de nenhum nó (nem o áudio e a aprovação do podcast). */
+export function stripMedia(input: CourseDocument): CourseDocument {
+  const doc = stripServerPodcast(input);
   return {
     ...doc,
     modules: doc.modules.map((m) => ({
@@ -601,5 +632,5 @@ export function mergeServerMedia(local: CourseDocument, base: CourseDocument, se
  */
 export function narrowRebase(local: CourseDocument, base: CourseDocument, server: CourseDocument): CourseDocument | null {
   if (!docsEqualIgnoringMedia(base, server)) return null;
-  return mergeServerMedia(local, base, server);
+  return withServerPodcast(mergeServerMedia(local, base, server), server);
 }

@@ -16,9 +16,11 @@ const ICON_BTN =
  * legendas e tela cheia.
  * A tela cheia é do player inteiro (ver `fullscreen.tsx`), não do palco desta cena.
  */
-export function ControlBar({ video, className, skip }: {
+export function ControlBar({ video, className, skip, extra }: {
   video: SceneVideo;
   className?: string;
+  /** "joinha" (gostei / não gostei) da cena: na barra no desktop; no celular fica numa linha abaixo dela */
+  extra?: React.ReactNode;
   /** atalho "Pular vídeo"/"Responder agora" na barra (desktop), enquanto o vídeo ocupa o palco inteiro */
   skip?: { label: string; onClick: () => void; testId: string };
 }) {
@@ -71,6 +73,7 @@ export function ControlBar({ video, className, skip }: {
           {skip.label}
         </button>
       )}
+      {extra && <div className="flex items-center max-md:hidden">{extra}</div>}
       {video.hasCaptions && (
         <button
           type="button"

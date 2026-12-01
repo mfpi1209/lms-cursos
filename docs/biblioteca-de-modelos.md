@@ -1,7 +1,7 @@
 # Biblioteca de modelos (2026-10-29)
 
 Peças prontas por workspace para montar o próximo curso sem copiar de outro curso.
-Tela: **Estúdio › Modelos** (`/estudio/modelos`). Aplicar um modelo só copia dados
+Tela: **Estúdio › Modelos** (`/estudio/modelos` é o índice; desde 22/11/2026 cada tipo tem a sua página, por exemplo `/estudio/modelos/kits`, e criar instrutor ou apresentador real também). Aplicar um modelo só copia dados
 para o rascunho (nova revisão, origem `template`): **nenhum vídeo/voz é gerado e nada é cobrado**.
 
 ## Tipos

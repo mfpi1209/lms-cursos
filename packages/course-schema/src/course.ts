@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CourseMaterialsSchema } from './materials';
+import { CourseExtrasSchema } from './mind-map';
 import { NodeIdSchema } from './nodes';
 import { ExperienceFamilySchema, LessonGraphSchema, ObjectiveSchema, SCHEMA_VERSION } from './graph';
 import { CameraSchema, DirectionStyleSchema, PresenterPronounSchema } from './direction';
@@ -399,6 +400,11 @@ export const CourseDocumentSchema = z.object({
   sourceIds: z.array(z.string().max(64)).default([]),
   /** materiais de apoio (PDF, imagem, link) para a aluna baixar; ver materials.ts */
   materials: CourseMaterialsSchema,
+  /**
+   * Extras do curso para o aluno (mapa mental; ver mind-map.ts). Opcional e sem valor padrão: documentos antigos
+   * continuam idênticos (sem a chave) e o mapa sai do esqueleto montado na hora.
+   */
+  extras: CourseExtrasSchema.optional(),
 });
 export type CourseDocument = z.infer<typeof CourseDocumentSchema>;
 

@@ -3,6 +3,8 @@ import type { Database, DbOrTx } from '../client';
 import { newId } from '../ids';
 import { DomainError } from '../errors';
 import * as s from '../schema';
+import { podcastSpendSince } from './podcast';
+import { podcastVideoSpendSince } from './podcast-video';
 
 export type AssetKind = 'image' | 'audio' | 'video' | 'document' | 'captions';
 export type AssetRow = typeof s.assets.$inferSelect;
@@ -73,14 +75,22 @@ export async function findBumperByHash(db: DbOrTx, workspaceId: string, hash: st
   return row ?? null;
 }
 
+/**
+ * Fotos e voz de apresentador real (`metadata.presenterCapture`) nunca entram na biblioteca de mídia nem no
+ * reaproveitamento por conteúdo: são dado pessoal sensível, com exclusão própria (`presenterCaptures.deleteCapture`).
+ */
+const notPresenterCapture = sql`not (coalesce(${s.assets.metadata}, '{}'::jsonb) ? 'presenterCapture')`;
+
 /** Assets do workspace com este conteúdo (sha256), do mais novo para o mais antigo: reaproveitar em vez de duplicar. */
 export async function findAssetsBySha256(db: DbOrTx, workspaceId: string, sha256: string, kind?: AssetKind) {
-  const where = kind ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256), eq(s.assets.kind, kind)) : and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256));
+  const where = kind
+    ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256), eq(s.assets.kind, kind), notPresenterCapture)
+    : and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.sha256, sha256), notPresenterCapture);
   return db.select().from(s.assets).where(where).orderBy(desc(s.assets.createdAt)).limit(20);
 }
 
 export async function listAssets(db: DbOrTx, workspaceId: string, kind?: AssetKind) {
-  const where = kind ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.kind, kind)) : eq(s.assets.workspaceId, workspaceId);
+  const where = kind ? and(eq(s.assets.workspaceId, workspaceId), eq(s.assets.kind, kind), notPresenterCapture) : and(eq(s.assets.workspaceId, workspaceId), notPresenterCapture);
   return db.select().from(s.assets).where(where).orderBy(desc(s.assets.createdAt)).limit(200);
 }
 
@@ -515,7 +525,18 @@ export async function mediaSpendSince(db: DbOrTx, input: { workspaceId: string; 
     })
     .from(t)
     .where(and(...conds));
-  return { actualUsd: num(row?.actual), estimatedUsd: num(row?.estimated), openEstimatedUsd: num(row?.openEstimated), committedUsd: num(row?.committed), items: num(row?.items), openItems: num(row?.openItems) };
+  // a gravação do podcast do curso (tabela própria) também é gasto de mídia e entra no mesmo teto
+  const pod = await podcastSpendSince(db, input);
+  // o podcast em vídeo (tabela própria, duas etapas pagas) também entra no mesmo teto
+  const vid = await podcastVideoSpendSince(db, input);
+  return {
+    actualUsd: num(row?.actual) + pod.actualUsd + vid.actualUsd,
+    estimatedUsd: num(row?.estimated) + pod.estimatedUsd + vid.estimatedUsd,
+    openEstimatedUsd: num(row?.openEstimated) + pod.openEstimatedUsd + vid.openEstimatedUsd,
+    committedUsd: num(row?.committed) + pod.committedUsd + vid.committedUsd,
+    items: num(row?.items) + pod.items + vid.items,
+    openItems: num(row?.openItems) + pod.openItems + vid.openItems,
+  };
 }
 
 /**

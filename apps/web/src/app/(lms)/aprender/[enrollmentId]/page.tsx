@@ -4,7 +4,7 @@ import { LESSON_RANGE_MIN_DIFF_S, formatCourseVideo, formatLessonVideo, seriesPa
 import { notFound } from 'next/navigation';
 import { ChevronLeft, Play, RotateCcw, Sparkles } from 'lucide-react';
 import { getDb, learning, recognition, submissions, certificates, DomainError } from '@lms/db';
-import { allLessons, freeCourseWorkloadMinutes, hasCertificate, isFreeCourse, ownImageUrl, type Lesson } from '@lms/course-schema';
+import { allLessons, freeCourseWorkloadMinutes, hasCertificate, isFreeCourse, mindMapOf, ownImageUrl, publishedPodcastOf, type Lesson } from '@lms/course-schema';
 import { computeProgress } from '@lms/course-engine';
 import { requireViewer, HttpError } from '@/server/viewer';
 import { requireOwnEnrollment } from '@/server/learner';
@@ -17,6 +17,8 @@ import { CourseTrailCard } from '../_components/course-trail-card';
 import { PendingMissions } from '../_components/pending-missions';
 import { TaskDeliveries } from '../_components/task-deliveries';
 import { CourseMaterials } from '../_components/course-materials';
+import { CourseMindMap } from '../_components/course-mind-map';
+import { CoursePodcast } from '../_components/course-podcast';
 import { CourseCertificate } from '../_components/course-certificate';
 import { shortTitleFor } from '../_lib/short-titles';
 import { buildFreeCourseOutline, freeCourseCta } from '../_lib/free-course';
@@ -73,6 +75,7 @@ export default async function CourseOverviewPage({ params }: { params: Promise<{
   const { enrollment, version, course, document } = enr;
   const attempts = await learning.listAttemptsForEnrollment(db, enrollmentId);
   const lessons = allLessons(document);
+  const podcast = publishedPodcastOf(document);
   const statuses = lessons.map((l) => lessonStatus(l, attempts));
   // tempo de VÍDEO do percurso publicado desta matrícula (faixa pelos ramos), não a estimativa fixa do roteiro
   const runtime = await versionRuntime(version.id, lessons);
@@ -281,6 +284,17 @@ export default async function CourseOverviewPage({ params }: { params: Promise<{
       {!isCompleted && certificateCard}
 
       <CourseMaterials materials={document.materials ?? []} modules={document.modules} />
+
+      {/* mapa mental: o guardado na versão publicada, ou o esqueleto montado na hora (cursos antigos) */}
+      <CourseMindMap
+        enrollmentId={enrollmentId}
+        map={mindMapOf(document)}
+        lessonHrefs={Object.fromEntries(lessons.map((l, i) => [l.id, statuses[i]!.kind === 'completed' ? `/aprender/${enrollmentId}/aulas/${l.id}/rever` : `/aprender/${enrollmentId}/aulas/${l.id}`]))}
+        progress={Object.fromEntries(lessons.map((l, i) => [l.id, statuses[i]!.kind === 'completed' || (isCompleted && !newLesson(i)) ? 'done' : i === nextIdx ? 'current' : 'todo'] as const))}
+      />
+
+      {/* podcast: só quando a versão publicada tem o podcast ligado, com roteiro aprovado e áudio que bate com ele */}
+      {podcast && <CoursePodcast enrollmentId={enrollmentId} question={podcast.pergunta} lines={podcast.lines.map((l) => ({ quem: l.quem, texto: l.texto }))} durationSeconds={podcast.audio.durationSeconds} />}
 
       {report && (
         <section aria-labelledby="objectives-heading" className="space-y-4">

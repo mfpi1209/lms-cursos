@@ -21,9 +21,22 @@ import { STEP_PARAM } from './wizard/wizard-shell';
 import { courseVideoStats, lessonVideoStats, videoStatsLine } from './video-stats';
 import { CourseQualityCard } from './quality/course-quality-card';
 import { CourseVideoList } from './test-mode/video-list';
+import { VideoOpinionsCard } from './video-opinions/video-opinions-card';
+import type { VideoOpinions } from './video-opinions/opinions-model';
 
-/** Painel do curso. Lê o rascunho ao vivo; `assembling` mostra o aviso de montagem em andamento. */
-export function CoursePanel({ courseId, latestVersionNumber, assembling = false }: { courseId: string; latestVersionNumber: number; assembling?: boolean }) {
+/** Painel do curso. Lê o rascunho ao vivo; `assembling` mostra o aviso de montagem em andamento; `videoOpinions`, o "joinha" dos alunos. */
+export function CoursePanel({
+  courseId,
+  latestVersionNumber,
+  assembling = false,
+  videoOpinions,
+}: {
+  courseId: string;
+  latestVersionNumber: number;
+  assembling?: boolean;
+  /** "Opinião dos alunos sobre os vídeos", já agrupada no servidor; ausente = curso nunca publicado */
+  videoOpinions?: VideoOpinions;
+}) {
   const { document: doc } = useDraft();
   const base = `/estudio/cursos/${courseId}`;
   const lessons = doc.modules.flatMap((m) => m.lessons.map((l) => ({ lesson: l, moduleTitle: m.title })));
@@ -132,6 +145,8 @@ export function CoursePanel({ courseId, latestVersionNumber, assembling = false 
       {hasJobs && <ProductionPanel courseId={courseId} headingLevel="h2" showPageLink />}
 
       <CourseQualityCard courseId={courseId} lessons={lessons.map(({ lesson }) => ({ id: lesson.id, title: lesson.title, readyVideos: lessonVideoStats(lesson, queue.data?.items, doc.presentation).ready }))} />
+
+      {latestVersionNumber > 0 && videoOpinions && <VideoOpinionsCard courseId={courseId} data={videoOpinions} />}
 
       <section aria-labelledby="panel-lessons" className="space-y-5">
         <div className="flex items-baseline justify-between gap-3">

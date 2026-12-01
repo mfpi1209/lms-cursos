@@ -280,6 +280,63 @@ Feito no código, fora do ar: o aluno envia um link e, quando a tarefa pede, um 
 3. Contrato de operação assinado.
 4. Só então `LEGAL_PUBLISHED=1`. Enquanto isso, o aviso de rascunho fica ligado.
 
+## 14. Captura de apresentador real (rosto e voz), acrescentada em 22/11/2026
+
+Feito no código, fora do ar: no estúdio (`/estudio/modelos` › "Apresentador real"), a equipe guarda de 3 a 6 fotos do rosto e uma amostra de voz de uma **pessoa real que autorizou**, para depois gerar um apresentador digital. Linha 22 do `registro-de-operacoes.md`. Migração `0026_apresentador_real` (tabela `presenter_captures`). A captura **só guarda**: nenhum fornecedor é chamado. A geração (envio ao HeyGen e ao ElevenLabs) é outra ação, descrita no fim desta seção e em `docs/apresentador-real-proximo-passo.md`.
+
+**Por que merece seção própria.** É o primeiro **dado pessoal sensível** do sistema (rosto e voz servem para identificar a pessoa: biometria, LGPD art. 5, II, e art. 11). O titular **não é aluno** e em geral não tem conta na plataforma. E a finalidade é criar uma imitação da pessoa por IA.
+
+**Dados pessoais novos**
+
+- **Fotos do rosto** (3 a 6) e **gravações da voz** (de 1 a 3, com 10 s a 2 min cada e até 3 min somadas).
+- **Nome que aparece no vídeo** e **nome completo de quem autorizou**.
+- **Registro da autorização**: data e hora, versão e sha256 do texto aceito, se o aceite foi da própria pessoa ou registrado por alguém da equipe em nome dela, e a conta que registrou.
+
+**Para o advogado decidir** (todos `A CONFIRMAR`)
+
+1. **Texto do termo. A CONFIRMAR.** O texto em `apps/web/src/lib/legal/presenter-consent.ts` (versão `2026-11-22-rascunho-1`) foi escrito sem revisão jurídica. Precisa de: identificação do controlador, finalidade específica, fornecedores, transferência internacional, prazo, como retirar o consentimento e o destino dos vídeos já publicados. Ao mudar o texto, mudar a versão (o servidor recusa aceite sobre versão antiga).
+2. **Base legal. A CONFIRMAR.** Proposta: consentimento específico e destacado (art. 11, I). Avaliar se o aceite numa tela usada com o login de outra pessoa da equipe é prova suficiente, ou se é preciso documento assinado pela titular.
+3. **Registro em nome de terceiro. A CONFIRMAR.** Hoje qualquer `admin` ou `author` pode marcar "registro em nome dela, com autorização", sem anexar prova. Decidir: exigir anexo do documento assinado, exigir que a própria pessoa faça o registro com conta própria, ou manter.
+4. **Contrato de uso de imagem e voz.** O aceite na tela não trata de remuneração, prazo, exclusividade nem direitos de personalidade (Código Civil, art. 20). Confirmar se existe contrato com a apresentadora e se ele cobre voz e imagem sintéticas.
+5. **Retenção. A CONFIRMAR.** Não há prazo: os arquivos ficam até a exclusão pela tela. Propor prazo (por exemplo, enquanto o apresentador estiver em uso + N meses) e rotina de aviso ou de exclusão.
+6. **Prova do consentimento depois da exclusão. A CONFIRMAR.** A exclusão apaga a autorização junto com os arquivos; sobra só a auditoria (quem apagou, quando, versão do termo e data da autorização, sem nome). Decidir se a instituição precisa guardar a prova do consentimento por algum prazo (art. 8, §2) e onde.
+7. **Fornecedores. A CONFIRMAR antes do primeiro uso real.** O envio foi implementado em 22/11/2026 (ver "Geração" abaixo) e continua desligado enquanto `ALLOW_PAID_PROVIDERS` não for ligado. HeyGen e ElevenLabs recebem rosto e voz: termos de uso para pessoa real e uso com a marca da instituição, uso para treino de modelos, país, prazo de guarda, exclusão a pedido e contrato de operador. Incluir na lista de suboperadores do `dpa-contrato-operacao.md`.
+8. **Avaliação de impacto.** Acrescentar o risco a `avaliacao-de-impacto.md` (uso indevido da imitação, vazamento de biometria, uso além da finalidade) antes de o recurso ir ao ar.
+9. **Idade.** O termo declara 18 anos ou mais; a tela não confere. Menor de idade exigiria regra própria.
+
+**Geração do avatar e da voz, acrescentada em 22/11/2026.** Na página de cada apresentador (`/estudio/modelos/apresentadores/<id>`), a equipe calcula o orçamento, aprova e o sistema envia **uma foto** ao HeyGen e **as gravações de voz** ao ElevenLabs. Conferências no servidor: a versão do termo aceito precisa ser uma das que autorizam envio a fornecedor (`PROVIDER_SHARING_TERM_VERSIONS`), a aprovação fica gravada (quem, quando) e a exclusão apaga primeiro no fornecedor. Verificado só em modo de demonstração: **nenhum dado de pessoa foi enviado até hoje**.
+
+10. **Consentimento perante o HeyGen. A CONFIRMAR.** A documentação do HeyGen diz que, para avatar criado por foto, ele não confere nem guarda consentimento, e que isso é responsabilidade de quem envia. Para o "gêmeo digital" por vídeo ele exige uma gravação da própria pessoa. Avaliar se o aceite desta tela basta, sobretudo quando o registro é feito por terceiro.
+11. **Exclusão no fornecedor. A CONFIRMAR.** O sistema apaga o personagem no HeyGen e a voz no ElevenLabs pela API. A documentação não diz se os dados de treino e as cópias de segurança somem, nem em quanto tempo. Pedir isso por escrito aos fornecedores.
+12. **Cópias em cursos e vídeos prontos. A CONFIRMAR.** Ao aplicar o kit a um curso, o rascunho guarda o nome e os ids das câmeras; vídeos produzidos ficam no storage. A exclusão da captura não alcança essas cópias. Definir a regra (o termo diz que isso é combinado com a instituição).
+13. **Aviso de IA. Bloqueia a publicação.** O termo promete que os vídeos levam o aviso de apresentador gerado por IA. O instrutor fica marcado como pessoa real (`realPerson`), mas o aviso ainda não é inserido no vídeo nem no player. Não publicar vídeo com apresentador real antes disso.
+
+**Produção do visual, acrescentada em 22/11/2026.** Depois do avatar pela foto (ou num apresentador pronto, por "Mudar o visual"), a equipe pode gerar no HeyGen um visual novo da mesma pessoa com outra roupa, cabelo, barba, maquiagem ou luz, escolhidos em listas fechadas. O pedido sempre proíbe mudar traços, formato do rosto, cor dos olhos, tom de pele, corpo, idade, óculos, cor e comprimento do cabelo. Nada da pessoa sai de novo da plataforma: o visual parte do avatar que já está no HeyGen e fica no mesmo personagem (sai com ele na exclusão). Para usar um visual, a equipe marca "Confirmo que {quem autorizou} viu e aprovou este visual"; ficam gravados quem marcou, quando, as opções e a versão do termo (`generation.stylingApprovals`), e a auditoria `presenter_capture.styling_approve`, sem nome. O termo ganhou a versão `2026-11-22-rascunho-2` com um parágrafo sobre isso. Verificado só em modo de demonstração.
+
+14. **Aceites da versão anterior. A CONFIRMAR.** A produção do visual é permitida também para quem aceitou a `2026-11-22-rascunho-1`, que não fala de ajuste de visual, porque a aprovação de cada visual pela pessoa é registrada (`STYLING_TERM_VERSIONS` em `apps/web/src/lib/legal/presenter-consent.ts`). Confirmar se essa aprovação registrada basta ou se é preciso um novo aceite com a `rascunho-2`.
+15. **Prova da aprovação do visual. A CONFIRMAR.** A aprovação é uma marcação feita pela equipe, não pela pessoa com conta própria (como o registro em nome de terceiro, item 3). Decidir se basta ou se é preciso guardar a prova (mensagem, documento) de que a pessoa viu o visual.
+10. **Aviso de IA.** Regra do projeto: os vídeos levam aviso de apresentadores gerados por IA. O aviso ainda não existe no vídeo nem no player; conferir também o que as normas de 2026 exigem (seção 7).
+11. **Política de privacidade e termos.** Os textos públicos falam de alunos. Decidir se a apresentadora recebe aviso de privacidade próprio (o termo faz parte desse papel hoje).
+
+**Para o código** (não feito nesta rodada)
+
+- **Direitos da titular sem conta.** `dados:exportar` e `dados:apagar` trabalham por conta de usuário e não enxergam a captura. Hoje: a equipe exclui pela tela ("Excluir") e, para acesso, mostra as fotos e a voz pela mesma tela. Incluir a captura no `procedimento-direitos-do-titular.md`.
+- **Exclusão da conta de quem registrou.** `presenter_captures.registered_by` e `assets.created_by` apontam para a conta da equipe sem cascata: apagar essa conta falha enquanto houver captura registrada por ela. Decidir entre transferir o registro e anonimizar.
+- **Metadados das fotos.** O navegador regrava a foto em JPEG (sai sem local e aparelho), mas o servidor não reprocessa: um envio direto pela API guarda o arquivo como veio.
+- **Antivírus.** Como nas entregas: só o tipo é conferido.
+- **Rotina de retenção** e **exclusão no fornecedor**: ver itens 5 e 7 e a nota do próximo passo.
+- **Guarda por id** nas rotas que aceitam um arquivo escolhido pelo editor como fundo ou cenário (elas enviam imagem ao HeyGen): recusar assets de captura. As listas já não os mostram.
+
+## 15. Opinião sobre os vídeos ("joinha"), acrescentada em 22/11/2026
+
+Feito no código, fora do ar: o aluno marca "Gostei" ou "Não gostei" em cada vídeo; a equipe vê só números agrupados no painel do curso. Linha 23 do `registro-de-operacoes.md`; migração `0029_joinha_nos_videos` (tabela `video_reactions`). É o primeiro relatório de números agrupados do sistema (seção 11, item 8): a regra do grupo mínimo de 10 pessoas foi aplicada (cena com menos opiniões aparece como "poucas opiniões ainda" e fica fora dos totais).
+
+**Para o advogado decidir** (todos `A CONFIRMAR`)
+
+1. **Base legal.** Proposta: legítimo interesse (art. 7, IX), como a linha 11, porque a marcação é opcional e serve para melhorar o curso. Confirmar, ou se precisa de aviso específico na política de privacidade (hoje ela não cita a opinião sobre vídeos).
+2. **Grupo mínimo. A CONFIRMAR, com decisão já tomada pelo dono do produto.** A primeira versão só mostrava números de uma cena com 10 ou mais opiniões, como a linha 11 do registro. Em 22/11/2026 o dono do produto pediu para ver sempre, a partir da primeira opinião (`OPINION_MIN_GROUP = 1` em `apps/web/src/components/studio/video-opinions/opinions-model.ts`). Risco: em turma pequena, a equipe pode deduzir de quem é a opinião, mesmo sem nome na tela. Avaliar se isso é compatível com a base legal proposta e com o que a política de privacidade diz ao aluno; se não for, subir o número de volta.
+3. **Retenção.** Proposta: enquanto a matrícula existir. Avaliar se a opinião deve ser anonimizada antes (por exemplo, ao concluir o curso), já que só o número agrupado interessa à equipe.
+
 ## Fontes
 
 - LGPD, Lei 13.709/2018: planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm (arts. 6, 7, 9, 10, 11, 14, 18, 19, 37, 38, 41, 46, 48 conferidos em 01/11/2026).

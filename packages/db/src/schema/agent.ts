@@ -47,9 +47,11 @@ export const sourceChunks = pgTable(
 
 /**
  * Tarefas do agente: outline/lesson geram; revise_lesson e scene_variations revisam uma aula existente; scene_direction propõe a direção de vídeo (planos) das cenas (sempre como proposta);
- * evaluate_lesson avalia a qualidade de uma aula (texto + vídeos) e produz um cartão de notas (proposta informativa, sem aplicação).
+ * evaluate_lesson avalia a qualidade de uma aula (texto + vídeos) e produz um cartão de notas (proposta informativa, sem aplicação);
+ * mind_map escreve as ideias-chave de cada aula para o mapa mental do curso (proposta; aplicar grava em `extras.mindMap`);
+ * podcast_script escreve, confere e repara o roteiro do podcast do curso (proposta; aplicar leva o roteiro para a revisão humana em `extras.podcast.script`).
  */
-export const agentTaskEnum = pgEnum('agent_task', ['outline', 'lesson', 'revise_lesson', 'scene_variations', 'scene_direction', 'evaluate_lesson']);
+export const agentTaskEnum = pgEnum('agent_task', ['outline', 'lesson', 'revise_lesson', 'scene_variations', 'scene_direction', 'evaluate_lesson', 'mind_map', 'podcast_script']);
 export const agentRunStatusEnum = pgEnum('agent_run_status', ['queued', 'running', 'succeeded', 'failed', 'canceled']);
 export const proposalStatusEnum = pgEnum('proposal_status', ['proposed', 'applied', 'rejected', 'conflict']);
 

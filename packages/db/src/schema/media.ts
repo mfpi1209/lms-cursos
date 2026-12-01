@@ -73,7 +73,43 @@ export interface CourseMaterialMetadata {
   courseId: string;
 }
 
+/**
+ * Foto ou amostra de voz de um apresentador REAL (`presenter_captures`): dado pessoal sensível. Fica fora da biblioteca
+ * de mídia comum (`listAssets`, reaproveitamento por sha256) e só quem edita no workspace lê (rota de assets).
+ */
+export interface PresenterCaptureAssetMetadata {
+  captureId: string;
+  role: 'photo' | 'voice';
+  /** pose da foto (`PRESENTER_CAPTURE_POSES`) */
+  pose?: string;
+  /** qual gravação de voz (`PRESENTER_VOICE_TAKES`) */
+  take?: string;
+}
+
+/** MP3 do podcast de um curso (ou uma parte dele): só a equipe pela rota de assets; o aluno ouve pela rota da matrícula. */
+export interface CoursePodcastAssetMetadata {
+  courseId: string;
+  jobId: string;
+  /** parte gravada (índice) ou o episódio emendado (`final`) */
+  role: 'part' | 'final';
+  simulated?: boolean;
+}
+
+/**
+ * Arquivo do podcast em VÍDEO de um curso (parte do áudio, áudio-mestre, tomada, clipe da dupla, prévia, legendas ou
+ * o episódio montado): só a equipe pela rota de assets.
+ */
+export interface CoursePodcastVideoAssetMetadata {
+  courseId: string;
+  jobId: string;
+  role: 'part' | 'part_raw' | 'master' | 'take' | 'wide' | 'preview' | 'captions' | 'final';
+  simulated?: boolean;
+}
+
 export interface AssetMetadata {
+  presenterCapture?: PresenterCaptureAssetMetadata;
+  coursePodcast?: CoursePodcastAssetMetadata;
+  coursePodcastVideo?: CoursePodcastVideoAssetMetadata;
   courseMaterial?: CourseMaterialMetadata;
   scenery?: SceneryMetadata;
   bumper?: BumperMetadata;

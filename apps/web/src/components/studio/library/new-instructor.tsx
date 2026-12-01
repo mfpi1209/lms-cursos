@@ -1,13 +1,15 @@
 'use client';
 
 import * as React from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { TemplateDataByKind } from '@lms/course-schema';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Field, fieldHintId, Input, Select, Textarea } from '@/components/ui/input';
 import type { LibraryItem } from './library-view';
+import { sectionPath } from './sections';
 
 /**
  * "Novo instrutor": personagem fictício descrito em texto → 3 câmeras dentro de um estúdio com zonas
@@ -50,33 +52,37 @@ export interface Status {
 const errText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 const usd = (n: number) => `US$ ${n.toFixed(2).replace('.', ',')}`;
 
-export function NewInstructorPanel({ templates }: { templates: LibraryItem[] }) {
+/**
+ * `mode="pending"` (página dos instrutores): só o progresso dos que ainda estão em geração.
+ * `mode="create"` (página "Novo instrutor"): o formulário; depois de aprovado, o progresso do que acabou de começar.
+ */
+export function NewInstructorPanel({ templates, mode }: { templates: LibraryItem[]; mode: 'pending' | 'create' }) {
+  const router = useRouter();
   const studios = templates.filter((t) => t.kind === 'studio' && (t.data as TemplateDataByKind['studio']).mode === 'zones' && (t.data as TemplateDataByKind['studio']).imageAssetId);
   const voices = templates.filter((t) => t.kind === 'voice');
   const pending = templates.filter((t) => t.kind === 'presenter' && (t.data as TemplateDataByKind['presenter']).creation && (t.data as TemplateDataByKind['presenter']).creation!.status !== 'ready');
-  const [open, setOpen] = React.useState(false);
   const [active, setActive] = React.useState<string | null>(null);
+  const list = sectionPath('presenter');
 
+  if (mode === 'pending') {
+    if (!pending.length) return null;
+    return (
+      <div className="space-y-4">
+        {pending.map((p) => (
+          <Progress key={p.key} presenterKey={p.key} autoStart={false} />
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="space-y-4">
-      {pending.filter((p) => p.key !== active).map((p) => (
-        <Progress key={p.key} presenterKey={p.key} autoStart={false} />
-      ))}
-      {active && <Progress presenterKey={active} autoStart />}
-      {open ? (
-        <NewInstructorForm
-          studios={studios}
-          voices={voices}
-          onCancel={() => setOpen(false)}
-          onStarted={(key) => {
-            setActive(key);
-            setOpen(false);
-          }}
-        />
+      {active ? (
+        <>
+          <Progress presenterKey={active} autoStart />
+          <Link href={list} className={cn(buttonVariants({ variant: 'secondary' }))}>Ver os instrutores</Link>
+        </>
       ) : (
-        <Button variant="secondary" onClick={() => setOpen(true)} data-testid="new-instructor-open">
-          Novo instrutor
-        </Button>
+        <NewInstructorForm studios={studios} voices={voices} onCancel={() => router.push(list)} onStarted={setActive} />
       )}
     </div>
   );
@@ -135,14 +141,7 @@ function NewInstructorForm({ studios, voices, onCancel, onStarted }: { studios: 
 
   const id = (s: string) => `ni-${s}`;
   return (
-    <section className="panel space-y-6 p-5 sm:p-6" aria-labelledby="ni-title" data-testid="new-instructor-form">
-      <div className="space-y-1">
-        <h3 id="ni-title" className="font-display text-xl font-semibold">Novo instrutor</h3>
-        <p className="max-w-prose text-sm text-fg-muted">
-          Descreva um personagem fictício. O HeyGen cria o rosto só a partir do texto e depois gera as 3 câmeras dentro do estúdio (esquerda, direita e 3/4). No fim, o instrutor e um kit pronto entram na biblioteca.
-        </p>
-      </div>
-
+    <section className="panel space-y-6 p-5 sm:p-6" aria-label="Novo instrutor" data-testid="new-instructor-form">
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Nome no letreiro" htmlFor={id('name')} required>
           <Input id={id('name')} value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoComplete="off" placeholder="Ex.: Júlia" />
@@ -335,7 +334,7 @@ function Progress({ presenterKey, autoStart }: { presenterKey: string; autoStart
         ))}
       </ol>
       <div aria-live="polite" className="space-y-2 text-sm">
-        {s?.status === 'ready' && <p className="rounded-lg bg-success-soft px-3 py-2">Pronto: o kit <span className="font-mono text-xs">{s.kitKey}</span> está na biblioteca. Escolha um curso acima e use o kit.</p>}
+        {s?.status === 'ready' && <p className="rounded-lg bg-success-soft px-3 py-2">Pronto: o kit <span className="font-mono text-xs">{s.kitKey}</span> está na biblioteca, em Kits prontos.</p>}
         {s?.error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-danger">{s.error}</p>}
         {error && <p className="rounded-lg bg-danger-soft px-3 py-2 text-danger">{error}</p>}
         {!!s?.notes.length && (

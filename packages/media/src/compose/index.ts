@@ -22,3 +22,6 @@ export * from './screen-mock';
 export * from './screen-mock-schedule';
 export * from './zone-panel';
 export * from './storyboard';
+export * from './mind-map';
+export * from './podcast-audio';
+export * from './podcast-video';

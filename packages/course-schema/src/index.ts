@@ -29,3 +29,6 @@ export * from './free-course';
 export * from './takes';
 export * from './materials';
 export * from './certificate';
+export * from './mind-map';
+export * from './podcast';
+export * from './podcast-video';

@@ -1,9 +1,11 @@
 import { and, asc, eq, isNull, lt, sql } from 'drizzle-orm';
-import { getDb, schema, agent, runMigrations } from '@lms/db';
+import { getDb, schema, agent, runMigrations, podcast, podcastVideo } from '@lms/db';
 import { aiConfigFromEnv, describeAiMode } from '@lms/ai';
 import { describeMediaMode, mediaConfigFromEnv } from '@lms/media';
 import { dispatchQueuedJobs, pollRunningJobs, reconcileJob } from './media';
 import { processAgentRun } from './agent';
+import { dispatchQueuedPodcastJobs, processPodcastJob, PODCAST_RUNNING_MAX_AGE_MS } from './podcast';
+import { dispatchQueuedPodcastVideoJobs, pollGeneratingPodcastVideoJobs, processPodcastVideoJob, PODCAST_VIDEO_GENERATING_MAX_AGE_MS, PODCAST_VIDEO_RUNNING_MAX_AGE_MS } from './podcast-video';
 import { ingestSource } from './sources';
 import { newRetentionState, runRetentionIfDue } from './retention';
 import { fanOutOutboxEvent, startWebhookDispatcher } from './webhooks';
@@ -30,6 +32,12 @@ const handlers: Record<string, Handler> = {
   'media_job.succeeded': async (p) => console.log('[outbox] media_job.succeeded', p),
   'media_job.failed': async (p) => console.log('[outbox] media_job.failed', p),
   'agent_run.queued': async (p) => processAgentRun(String(p.runId)),
+  'podcast_job.queued': async (p) => processPodcastJob(String(p.jobId)),
+  'podcast_job.succeeded': async (p) => console.log('[outbox] podcast_job.succeeded', p),
+  'podcast_job.failed': async (p) => console.log('[outbox] podcast_job.failed', p),
+  'podcast_video_job.queued': async (p) => podcastVideoSafe(() => processPodcastVideoJob(String(p.jobId)), undefined),
+  'podcast_video_job.succeeded': async (p) => console.log('[outbox] podcast_video_job.succeeded', p),
+  'podcast_video_job.failed': async (p) => console.log('[outbox] podcast_video_job.failed', p),
   'source.ingest': async (p) => ingestSource(String(p.sourceId)),
 };
 const MEDIA_POLL_MS = Number(process.env.MEDIA_POLL_MS ?? 15000);
@@ -46,7 +54,7 @@ async function processBatch(): Promise<number> {
     .orderBy(asc(schema.outboxEvents.createdAt))
     .limit(20);
   // Eventos lentos (chamadas a provedores) rodam em paralelo com limite; os demais em sequência.
-  const SLOW = new Set(['agent_run.queued', 'media_job.queued', 'media_job.reconcile', 'source.ingest']);
+  const SLOW = new Set(['agent_run.queued', 'media_job.queued', 'media_job.reconcile', 'source.ingest', 'podcast_job.queued', 'podcast_video_job.queued']);
   const CONCURRENCY = Number(process.env.WORKER_CONCURRENCY ?? 3);
   const slow: typeof pending = [];
   for (const ev of pending) {
@@ -100,6 +108,38 @@ async function migrateOnStart(): Promise<void> {
   }
 }
 
+let podcastTableWarned = false;
+/** Podcast do curso: sem a migração 0030 aplicada (tabela ausente), avisa uma vez e segue o resto do worker. */
+async function podcastSafe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    const code = (e as { code?: string; cause?: { code?: string } })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
+    if (code === '42P01') {
+      if (!podcastTableWarned) console.warn('[podcast] tabela course_podcast_jobs ausente: aplique a migração 0030_podcast_do_curso');
+      podcastTableWarned = true;
+      return fallback;
+    }
+    throw e;
+  }
+}
+
+let podcastVideoTableWarned = false;
+/** Podcast em vídeo do curso: sem a migração 0031 aplicada (tabela ausente), avisa uma vez e segue o resto do worker. */
+async function podcastVideoSafe<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    const code = (e as { code?: string; cause?: { code?: string } })?.code ?? (e as { cause?: { code?: string } })?.cause?.code;
+    if (code === '42P01') {
+      if (!podcastVideoTableWarned) console.warn('[podcast-video] tabela course_podcast_video_jobs ausente: aplique a migração 0031_podcast_em_video');
+      podcastVideoTableWarned = true;
+      return fallback;
+    }
+    throw e;
+  }
+}
+
 async function main() {
   await migrateOnStart();
   // cursos do pacote público (uma vez; em segundo plano para não atrasar o outbox). Ver course-import.ts
@@ -128,6 +168,12 @@ async function main() {
           .where(and(eq(schema.sourceDocuments.status, 'processing'), lt(schema.sourceDocuments.createdAt, new Date(Date.now() - SOURCE_MAX_AGE_MS))))
           .returning({ id: schema.sourceDocuments.id });
         if (srcs.length) console.warn(`[sweep] ${srcs.length} fonte(s) marcadas como falhas por tempo`);
+        // gravação do podcast parada (worker reiniciado no meio): falha retomável, as partes guardadas ficam
+        const pods = await podcastSafe(() => podcast.sweepStalePodcastJobs(db, PODCAST_RUNNING_MAX_AGE_MS), []);
+        if (pods.length) console.warn(`[sweep] ${pods.length} gravação(ões) do podcast interrompidas; podem ser retomadas`);
+        // produção do podcast em vídeo parada (worker reiniciado, ou HeyGen sem resposta por horas): falha retomável
+        const vids = await podcastVideoSafe(() => podcastVideo.sweepStalePodcastVideoJobs(db, { maxAgeMs: PODCAST_VIDEO_RUNNING_MAX_AGE_MS, generatingMaxAgeMs: PODCAST_VIDEO_GENERATING_MAX_AGE_MS }), []);
+        if (vids.length) console.warn(`[sweep] ${vids.length} produção(ões) do podcast em vídeo interrompidas; podem ser retomadas`);
       }
       // retenção de dados (LGPD / Marco Civil): diária, nunca lança
       await runRetentionIfDue(retentionState);
@@ -135,6 +181,10 @@ async function main() {
         lastMediaPoll = Date.now();
         await pollRunningJobs();
         await dispatchQueuedJobs();
+        await podcastSafe(() => dispatchQueuedPodcastJobs(), undefined);
+        // podcast em vídeo: consulta os vídeos em geração no HeyGen (baixa e monta) e despacha a fila
+        await podcastVideoSafe(() => pollGeneratingPodcastVideoJobs(), undefined);
+        await podcastVideoSafe(() => dispatchQueuedPodcastVideoJobs(), undefined);
       }
       const n = await processBatch();
       if (n === 0) await new Promise((r) => setTimeout(r, POLL_MS));

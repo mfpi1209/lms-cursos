@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getStorage, HeyGenError, HeyGenLooksAdapter, LookGenerationRateLimiter, MAX_REFERENCE_BASE64_BYTES, SimulatedHeyGenLooks, type CharacterLookGenerator, type ReferenceImage } from '@lms/media';
+import { getStorage, HeyGenError, HeyGenLooksAdapter, LookGenerationRateLimiter, MAX_REFERENCE_BASE64_BYTES, SimulatedHeyGenLooks, type CharacterLookGenerator, type PhotoAvatarGenerator, type ReferenceImage } from '@lms/media';
 import { HttpError } from '@/server/viewer';
 import { handleError } from '@/server/http';
 import { getMediaConfig, SIMULATED_AVATARS } from '@/server/media';
@@ -19,7 +19,9 @@ export const lookRateLimiter = (globalForLooks.__lmsLookLimiter ??= new LookGene
 // prévia simulada: a do apresentador de origem (também para visuais derivados, `<origem>__ia_<hash>`)
 const simulated = new SimulatedHeyGenLooks((lookId) => SIMULATED_AVATARS.find((a) => a.id === lookId.split('__ia_')[0])?.previewImageUrl, SIMULATED_AVATARS[0]!.id);
 
-export type LooksProvider = { kind: 'real'; generator: CharacterLookGenerator } | { kind: 'simulated'; generator: CharacterLookGenerator } | { kind: 'unavailable' };
+/** gerador de visuais: câmeras, personagem por texto e personagem pela foto (apresentador real) */
+export type LooksGenerator = CharacterLookGenerator & PhotoAvatarGenerator;
+export type LooksProvider = { kind: 'real'; generator: LooksGenerator } | { kind: 'simulated'; generator: LooksGenerator } | { kind: 'unavailable' };
 
 export function getLooksProvider(): LooksProvider {
   const cfg = getMediaConfig();

@@ -9,3 +9,6 @@ export * from './library';
 export * from './recognition';
 export * from './webhooks';
 export * from './review';
+export * from './presenter-capture';
+export * from './podcast';
+export * from './podcast-video';

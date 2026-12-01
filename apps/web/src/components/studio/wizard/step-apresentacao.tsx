@@ -37,6 +37,7 @@ import {
 import { SlidePreview } from '@/components/studio/direction/slide-preview';
 import { OverlayPortal } from '@/components/ui/overlay-portal';
 import { BumperBuilder } from '@/components/studio/bumper-builder';
+import { LibraryKits } from './library-kits';
 
 interface Capabilities {
   simulation: boolean;
@@ -69,6 +70,45 @@ const RATIOS: { value: Ratio; label: string; hint: string; box: string }[] = [
   { value: '1:1', label: 'Quadrado', hint: 'Redes sociais e cards', box: 'h-10 w-10' },
 ];
 
+/**
+ * Cada seção do passo é um painel com título e uma linha de explicação. `@container`: as grades dentro dela
+ * se organizam pela largura do PAINEL (consultas de contêiner), não da janela; assim nada se espreme numa coluna
+ * estreita em tela larga.
+ */
+const SECTION_PANEL = '@container scroll-mt-28 space-y-5 rounded-2xl border border-line bg-surface p-4 sm:p-6';
+
+/** Índice do passo (links-âncora), na ordem em que as seções aparecem. */
+const SECTIONS = [
+  { id: 'secao-quem-apresenta', label: 'Quem apresenta' },
+  { id: 'secao-cameras', label: 'Câmeras' },
+  { id: 'secao-voz', label: 'Voz' },
+  { id: 'secao-ambiente', label: 'Ambiente' },
+  { id: 'secao-posicao', label: 'Posição' },
+  { id: 'secao-formato', label: 'Formato' },
+  { id: 'secao-direcao', label: 'Direção' },
+  { id: 'secao-vinheta', label: 'Vinheta' },
+] as const;
+
+function SectionIndex() {
+  return (
+    <nav aria-label="Seções da apresentação" data-testid="presentation-index">
+      <ol className="flex flex-wrap gap-2">
+        {SECTIONS.map((sec, i) => (
+          <li key={sec.id}>
+            <a
+              href={`#${sec.id}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface-2 px-4 text-sm font-medium text-fg-muted transition-colors hover:border-line-strong hover:text-fg"
+            >
+              <span className="tabular-nums text-fg-faint" aria-hidden="true">{i + 1}</span>
+              {sec.label}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
 export function StepApresentacao() {
   const { document: doc, update } = useDraft();
   const p = doc.presentation;
@@ -95,7 +135,7 @@ export function StepApresentacao() {
   const backgroundImage = p.background.type === 'image' ? backgrounds?.images.find((i) => i.assetId === (p.background as { assetId: string }).assetId) : undefined;
 
   return (
-    <div className="space-y-12">
+    <div className="space-y-8">
       <div className="rounded-xl bg-bg-2 px-4 py-3 text-sm" data-testid="presentation-summary">
         <span className="text-fg-faint">Resumo: </span>
         <span className="font-medium text-fg">{presentationSummary(p)}</span>
@@ -107,7 +147,10 @@ export function StepApresentacao() {
         </p>
       )}
 
+      <SectionIndex />
+
       <PresenterGallery
+        library={<LibraryKits presentation={p} simulation={caps ? caps.simulation : null} />}
         selectedId={p.avatarId}
         selected={p.avatarId ? { id: p.avatarId, name: p.avatarName, previewImageUrl: p.avatarPreviewUrl } : undefined}
         onSelect={(a) =>
@@ -119,17 +162,17 @@ export function StepApresentacao() {
             return { ...d, presentation: { ...pres, avatarId: a.id, avatarName: humanName(a.name).label.slice(0, 120), avatarPreviewUrl: a.previewImageUrl, cameras } };
           })
         }
-      />
-
-      <div className="max-w-xs">
-        <label htmlFor="presenter-pronoun" className="mb-1 block text-sm font-medium text-fg">Apresentador(a) é</label>
-        <Select id="presenter-pronoun" value={p.presenterPronoun ?? 'she'} onChange={(e) => setPresentation({ presenterPronoun: e.target.value as PresenterPronoun })} className="min-h-11 text-sm" data-testid="presenter-pronoun">
-          {PRESENTER_PRONOUNS.map((v) => (
-            <option key={v} value={v}>{PRESENTER_PRONOUN_LABELS[v]}</option>
-          ))}
-        </Select>
-        <p className="mt-1 text-xs text-fg-muted">Usado nos pedidos das cenas em movimento e nas instruções da IA.</p>
-      </div>
+      >
+        <div className="max-w-xs border-t border-line pt-5">
+          <label htmlFor="presenter-pronoun" className="mb-1 block text-sm font-medium text-fg">Apresentador(a) é</label>
+          <Select id="presenter-pronoun" value={p.presenterPronoun ?? 'she'} onChange={(e) => setPresentation({ presenterPronoun: e.target.value as PresenterPronoun })} className="min-h-11 text-sm" data-testid="presenter-pronoun">
+            {PRESENTER_PRONOUNS.map((v) => (
+              <option key={v} value={v}>{PRESENTER_PRONOUN_LABELS[v]}</option>
+            ))}
+          </Select>
+          <p className="mt-1 text-xs text-fg-muted">Usado nos pedidos das cenas em movimento e nas instruções da IA.</p>
+        </div>
+      </PresenterGallery>
 
       <CameraKit presentation={p} simulation={!!caps?.simulation} />
 
@@ -165,12 +208,12 @@ export function StepApresentacao() {
         }
       />
 
-      <section aria-labelledby="ratio-title" className="space-y-5">
+      <section id="secao-formato" aria-labelledby="ratio-title" className={SECTION_PANEL}>
         <div>
           <h2 id="ratio-title" className="font-display text-xl font-bold">Formato do vídeo</h2>
           <p className="mt-1 text-sm text-fg-muted">Onde o aluno vai assistir define o formato.</p>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Formato do vídeo">
+        <div className="grid gap-3 @2xl:grid-cols-3" role="radiogroup" aria-label="Formato do vídeo">
           {RATIOS.map((r) => {
             const active = p.aspectRatio === r.value;
             return (
@@ -202,7 +245,9 @@ export function StepApresentacao() {
       />
 
       {/* vinheta da marca (assinatura animada + sonora no fim da aula/curso) */}
-      <BumperBuilder />
+      <div id="secao-vinheta" className={SECTION_PANEL}>
+        <BumperBuilder />
+      </div>
     </div>
   );
 }
@@ -272,10 +317,16 @@ function SearchBox({ id, label, value, onChange, placeholder, autoFocus = false 
 /* ------------------------------------------------------------------ */
 
 function PresenterGallery({
+  library,
   selectedId,
   selected,
   onSelect,
+  children,
 }: {
+  /** "Da sua biblioteca": kits prontos antes da galeria do provedor */
+  library?: React.ReactNode;
+  /** campos que completam a escolha (pronome), no fim do painel */
+  children?: React.ReactNode;
   selectedId?: string;
   /** o apresentador gravado no curso: aparece mesmo quando a lista (de demonstração ou paginada) não o traz */
   selected?: { id: string; name?: string; previewImageUrl?: string };
@@ -333,10 +384,15 @@ function PresenterGallery({
   const filtering = query.trim() !== '' || type !== ALL;
 
   return (
-    <section aria-labelledby="presenter-title" className="space-y-5">
+    <section id="secao-quem-apresenta" aria-labelledby="presenter-title" className={SECTION_PANEL}>
       <div>
         <h2 id="presenter-title" className="font-display text-xl font-bold">Quem apresenta</h2>
-        <p className="mt-1 text-sm text-fg-muted">Passe o mouse ou foque com o teclado para ver o apresentador em movimento. Use as setas para trocar de opção.</p>
+        <p className="mt-1 text-sm text-fg-muted">Um kit da sua biblioteca já traz instrutor, câmeras, voz e ambiente; ou escolha um avatar do HeyGen abaixo.</p>
+      </div>
+      {library}
+      <div className="border-t border-line pt-5">
+        <h3 className="text-sm font-semibold text-fg">Avatares do HeyGen</h3>
+        <p className="mt-0.5 text-sm text-fg-muted">Passe o mouse ou foque com o teclado para ver o apresentador em movimento. Use as setas para trocar de opção.</p>
       </div>
       {state.looks.length > 0 && (
         <div className="space-y-3">
@@ -362,7 +418,7 @@ function PresenterGallery({
       {visible.length > 0 && (
         <fieldset>
           <legend className="sr-only">Apresentadores</legend>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-2 gap-4 @md:grid-cols-3 @2xl:grid-cols-4 @4xl:grid-cols-5 @6xl:grid-cols-6">
             {visible.map((a) => {
               const active = a.id === selectedId;
               const showVideo = previewId === a.id && !!a.previewVideoUrl;
@@ -420,6 +476,7 @@ function PresenterGallery({
           {state.loading ? 'Carregando…' : 'Carregar mais apresentadores'}
         </Button>
       )}
+      {children}
     </section>
   );
 }
@@ -509,7 +566,7 @@ function VoicePicker({
   const selectedHidden = !!selectedId && state.list.some((v) => v.id === selectedId) && !visible.some((v) => v.id === selectedId);
 
   return (
-    <section aria-labelledby="voice-title" className="space-y-5">
+    <section id="secao-voz" aria-labelledby="voice-title" className={SECTION_PANEL}>
       <div>
         <h2 id="voice-title" className="font-display text-xl font-bold">Com que voz</h2>
         <p className="mt-1 text-sm text-fg-muted">Ouça antes de escolher. A voz do HeyGen vem junto com o vídeo; a do ElevenLabs é gerada à parte e costuma soar mais natural.</p>
@@ -558,13 +615,13 @@ function VoicePicker({
       {visible.length > 0 && (
         <fieldset>
           <legend className="sr-only">Vozes</legend>
-          <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line">
+          <ul className="grid gap-2 @3xl:grid-cols-2 @6xl:grid-cols-3">
             {visible.map((v) => {
               const active = v.id === selectedId;
               const isPlaying = playing === v.id;
               const { label, technical } = humanName(v.name);
               return (
-                <li key={v.id} className={cn('flex items-center gap-3 px-3 py-2', active && 'bg-accent-soft/60')}>
+                <li key={v.id} className={cn('flex items-center gap-3 rounded-xl border px-3 py-2', active ? 'border-accent bg-accent-soft/60' : 'border-line')}>
                   <button
                     type="button"
                     aria-label={isPlaying ? `Pausar prévia da voz ${label}` : `Ouvir prévia da voz ${label}`}
@@ -724,7 +781,7 @@ function BackgroundPicker({
   };
 
   return (
-    <section aria-labelledby="bg-title" className="space-y-6">
+    <section id="secao-ambiente" aria-labelledby="bg-title" className={SECTION_PANEL}>
       <div>
         <h2 id="bg-title" className="font-display text-xl font-bold">Em que ambiente</h2>
         <p className="mt-1 text-sm text-fg-muted">
@@ -736,7 +793,7 @@ function BackgroundPicker({
       {sceneries.length > 0 && (
         <div className="space-y-3">
           <p className="text-sm font-medium text-fg">Cenários</p>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4" role="radiogroup" aria-label="Cenários" data-testid="background-sceneries">
+          <div className="grid grid-cols-2 gap-4 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-5" role="radiogroup" aria-label="Cenários" data-testid="background-sceneries">
             {sceneries.map((img, i) => imageTile(img, i, true))}
           </div>
           <p className="text-xs text-fg-muted">Ao escolher um cenário, a posição, o tamanho, a folga e o balcão da apresentadora são preenchidos; ajuste abaixo em "Posição da apresentadora".</p>
@@ -744,7 +801,7 @@ function BackgroundPicker({
       )}
       <div className="space-y-3">
         <p className="text-sm font-medium text-fg">Cores</p>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4" role="radiogroup" aria-label="Fundos de cor">
+        <div className="grid grid-cols-2 gap-4 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-5" role="radiogroup" aria-label="Fundos de cor">
           {(data?.presets ?? []).map((c) => {
             const active = isColor(c.value);
             return (
@@ -781,7 +838,7 @@ function BackgroundPicker({
             </Button>
           </div>
         </div>
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4" role="radiogroup" aria-label="Fundos de imagem">
+        <div className="grid grid-cols-2 gap-4 @xl:grid-cols-3 @3xl:grid-cols-4 @5xl:grid-cols-5" role="radiogroup" aria-label="Fundos de imagem">
           {others.map((img, i) => imageTile(img, i, false))}
         </div>
         {data && others.length === 0 && <p className="text-sm text-fg-muted">Nenhuma imagem enviada ainda. PNG, JPEG ou WebP.</p>}
@@ -867,19 +924,20 @@ function PresenterPlacementPicker({
   const bottomValue = p.presenterBottom ?? 1;
   const slider = 'w-full accent-[var(--color-accent)] disabled:opacity-50';
   const row = (label: string, id: string, value: string) => (
-    <div className="mb-1 flex items-baseline justify-between gap-3">
-      <label htmlFor={id} className="text-sm font-medium text-fg">{label}</label>
+    <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+      <label htmlFor={id} className="min-w-0 text-sm font-medium text-fg">{label}</label>
       <span className="text-xs tabular-nums text-fg-muted" aria-hidden="true">{value}</span>
     </div>
   );
   return (
-    <section aria-labelledby="placement-title" className="space-y-5" data-testid="presenter-placement">
+    <section id="secao-posicao" aria-labelledby="placement-title" className={SECTION_PANEL} data-testid="presenter-placement">
       <div>
         <h2 id="placement-title" className="font-display text-xl font-bold">Posição da apresentadora</h2>
         <p className="mt-1 text-sm text-fg-muted">Onde ela aparece no quadro do vídeo, sobre o ambiente escolhido. A prévia usa a mesma geometria da montagem.</p>
       </div>
-      <div className="grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,420px)] md:items-start">
-        <div className="space-y-5">
+      {/* controles e prévia lado a lado só quando o PAINEL é largo; os controles se organizam pela própria largura */}
+      <div className="grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_minmax(20rem,30rem)] @4xl:items-start">
+        <div className="@container min-w-0 space-y-5">
           <div role="radiogroup" aria-label="Posição da apresentadora" className="inline-flex flex-wrap gap-1 rounded-xl border border-line bg-bg-2 p-1">
             {PLACEMENT_ORDER.map((v) => {
               const active = placement === v;
@@ -903,8 +961,8 @@ function PresenterPlacementPicker({
               ? 'Direita/esquerda geram o vídeo com fundo transparente e montam a apresentadora sobre o fundo escolhido; os ajustes abaixo valem para essa montagem.'
               : 'No centro, o vídeo sai do provedor como ele compõe (apresentadora centralizada); escolha direita ou esquerda para ajustar posição, balcão e enquadramento.'}
           </p>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div>
+          <div className="grid gap-5 @md:grid-cols-2">
+            <div className="min-w-0">
               {row('Posição horizontal', 'presenter-x', `${Math.round(xValue * 100)}% da largura${p.presenterX === undefined ? ' (predefinida)' : ''}`)}
               <input id="presenter-x" type="range" min={PRESENTER_X_MIN} max={PRESENTER_X_MAX} step={0.005} value={xValue} disabled={!positioned} aria-valuetext={`${Math.round(xValue * 100)}% da largura`} aria-describedby="placement-note"
                 onChange={(e) => onChange({ presenterX: Math.round(Number(e.target.value) * 1000) / 1000 }, 'presentation.presenterX')} className={slider} data-testid="presenter-x" />
@@ -940,8 +998,8 @@ function PresenterPlacementPicker({
             </div>
           </div>
           {isImage ? (
-            <div className="grid gap-5 sm:grid-cols-2">
-              <div>
+            <div className="grid gap-5 @md:grid-cols-2">
+              <div className="min-w-0">
                 <label className="flex min-h-11 items-center gap-2 text-sm font-medium text-fg">
                   <Checkbox checked={deskOn} disabled={!positioned} onChange={(e) => setBackground({ foregroundFrom: e.target.checked ? (backgroundImage?.scenery?.foregroundFrom ?? 0.85) : undefined })} data-testid="foreground-toggle" />
                   Há um balcão/mesa na frente
@@ -980,12 +1038,14 @@ function PresenterPlacementPicker({
             <p className="mt-1 text-xs text-fg-muted">Ajuste leve só na camada da apresentadora, para combinar com a luz do cenário.</p>
           </div>
         </div>
-        <CompositionPreview
-          presentation={p}
+        <div className="w-full min-w-0 max-w-xl @4xl:sticky @4xl:top-28 @4xl:max-w-none">
+          <CompositionPreview
+            presentation={p}
           composition={composition}
           bgSize={bgSize}
-          onDragX={positioned ? (x) => onChange({ presenterX: Math.round(x * 1000) / 1000 }, 'presentation.presenterX') : undefined}
-        />
+            onDragX={positioned ? (x) => onChange({ presenterX: Math.round(x * 1000) / 1000 }, 'presentation.presenterX') : undefined}
+          />
+        </div>
       </div>
     </section>
   );
@@ -1174,7 +1234,7 @@ function CameraKit({ presentation: p, simulation = false }: { presentation: Pres
   const excluded = new Set([p.avatarId, ...cams.map((c) => c.lookId)].filter((x): x is string => !!x));
 
   return (
-    <section aria-labelledby="cameras-title" className="space-y-5" data-testid="camera-kit">
+    <section id="secao-cameras" aria-labelledby="cameras-title" className={SECTION_PANEL} data-testid="camera-kit">
       <div>
         <h2 id="cameras-title" className="font-display text-xl font-bold">Câmeras</h2>
         <p className="mt-1 text-sm text-fg-muted">Cada câmera é um visual do mesmo apresentador. Com uma câmera só, os cortes e closes são feitos por zoom.</p>
@@ -1212,7 +1272,7 @@ function CameraKit({ presentation: p, simulation = false }: { presentation: Pres
                 )}
                 <div className="flex flex-wrap items-start gap-4">
                   <CameraThumb src={c.previewUrl} name={c.name} />
-                  <div className="grid min-w-0 flex-1 basis-64 gap-3 sm:grid-cols-[minmax(0,1.3fr)_minmax(9.5rem,1fr)_minmax(9.5rem,1fr)]">
+                  <div className="grid min-w-0 flex-1 basis-64 gap-3 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(9.5rem,1fr)_minmax(9.5rem,1fr)]">
                     <div>
                       <label htmlFor={nameId} className="mb-1 flex items-center gap-2 text-xs font-medium text-fg-muted">
                         Nome
@@ -1325,7 +1385,7 @@ function CameraPlacementFields({ camera: c, presentation: p, onChange }: { camer
   const seatedWarning = looksSeated(`${c.generationPrompt ?? ''} ${c.name}`) && resolved.placement !== 'full_frame';
   const hintId = `camera-placement-hint-${c.id}`;
   return (
-    <div className="grid gap-3 sm:col-span-3 sm:grid-cols-[minmax(18rem,1fr)_minmax(0,1fr)]" data-testid={`camera-placement-row-${c.id}`}>
+    <div className="grid gap-3 @3xl:col-span-3 @3xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1fr)]" data-testid={`camera-placement-row-${c.id}`}>
       <div>
         <label htmlFor={`camera-placement-${c.id}`} className="mb-1 block text-xs font-medium text-fg-muted">Posição</label>
         <Select
@@ -1490,7 +1550,7 @@ function LookPicker({
           {state.loading && state.looks.length === 0 && <p className="text-sm text-fg-muted">Carregando visuais…</p>}
           {!state.loading && visible.length === 0 && !state.error && <p className="text-sm text-fg-muted">Nenhum outro visual disponível{query ? ' com esse nome' : ''}.</p>}
           {visible.length > 0 && (
-            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6" aria-label="Visuais disponíveis">
+            <ul className="grid grid-cols-3 gap-3 @xl:grid-cols-4 @3xl:grid-cols-6 @5xl:grid-cols-8" aria-label="Visuais disponíveis">
               {visible.map((a) => {
                 const { label } = humanName(a.name);
                 return (
@@ -1531,7 +1591,7 @@ function LookPicker({
         >
           <div className="flex flex-wrap items-start gap-4">
             <CameraThumb src={chosen.previewImageUrl} name={humanName(chosen.name).label} />
-            <div className="grid min-w-0 flex-1 basis-64 gap-3 sm:grid-cols-3">
+            <div className="grid min-w-0 flex-1 basis-64 gap-3 @2xl:grid-cols-3">
               <div>
                 <label htmlFor="new-camera-name" className="mb-1 block text-xs font-medium text-fg-muted">Nome da câmera</label>
                 <Input id="new-camera-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Câmera lateral" className="min-h-11 text-sm" autoFocus />
@@ -1578,13 +1638,13 @@ function DirectionStyleFields({ style: raw, onChange }: { style: DirectionStyle 
   React.useEffect(() => setHex(style.slideAccent), [style.slideAccent]);
 
   return (
-    <section aria-labelledby="direction-style-title" className="space-y-5" data-testid="direction-style">
+    <section id="secao-direcao" aria-labelledby="direction-style-title" className={SECTION_PANEL} data-testid="direction-style">
       <div>
         <h2 id="direction-style-title" className="font-display text-xl font-bold">Estilo de direção</h2>
         <p className="mt-1 text-sm text-fg-muted">Guia a IA ao dividir cada cena em planos. Você ajusta cena a cena no storyboard.</p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Ritmo dos planos">
+      <div className="grid gap-3 @xl:grid-cols-3" role="radiogroup" aria-label="Ritmo dos planos">
         {PACE_ORDER.map((pace) => {
           const active = style.pace === pace;
           return (
@@ -1604,7 +1664,7 @@ function DirectionStyleFields({ style: raw, onChange }: { style: DirectionStyle 
         })}
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Câmera">
+      <div className="grid gap-3 @xl:grid-cols-2" role="radiogroup" aria-label="Câmera">
         {(['single', 'multi'] as const).map((mode) => {
           const active = (style.cameraMode ?? 'single') === mode;
           return (
@@ -1626,13 +1686,13 @@ function DirectionStyleFields({ style: raw, onChange }: { style: DirectionStyle 
         })}
       </div>
 
-      <div className="grid items-start gap-6 md:grid-cols-[minmax(0,1fr)_16rem]">
-        <div className="space-y-4">
+      <div className="grid items-start gap-6 @3xl:grid-cols-[minmax(0,1fr)_16rem] @5xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="@container min-w-0 space-y-4">
           <label className="flex min-h-11 items-center gap-3 text-sm text-fg">
             <Checkbox checked={style.useSlides} onChange={(e) => onChange({ useSlides: e.target.checked })} data-testid="direction-use-slides" />
             Usar cartões e slides para listas e ideias-chave
           </label>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 @lg:grid-cols-2">
             <div>
               <label htmlFor="direction-cards-per-minute" className="mb-2 block text-sm font-medium text-fg">Cartões por minuto</label>
               <Select

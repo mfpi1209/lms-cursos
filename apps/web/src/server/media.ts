@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { DomainError, media } from '@lms/db';
-import { mediaSceneOf, continuousTakeGroups, takeRetake, sceneUsesScreenRecording, CINEMATIC_MAX_SECONDS, cameraPlacementHashPart, clampFullFrameShots, directionNarration, findLesson, firstNarratedNodeId, nextDecisionQuestion, presentationFingerprint, resolveCameraPlacement, richTextToPlain, shotIsCinematic, singleShotPlacementParams, zoneCamerasOf, type BackdropFrame, type CourseDocument, type LessonGraph, type Presentation, type PresenterGrade, type SceneDirection, type Shot } from '@lms/course-schema';
+import { mediaSceneOf, continuousTakeGroups, takeRetake, sceneUsesScreenRecording, CINEMATIC_MAX_SECONDS, cameraPlacementHashPart, clampFullFrameShots, directionNarration, findLesson, firstNarratedNodeId, nextDecisionQuestion, presentationFingerprint, resolveCameraPlacement, richTextToPlain, shotIsCinematic, spokenTextOfNode, singleShotPlacementParams, zoneCamerasOf, type BackdropFrame, type CourseDocument, type LessonGraph, type Presentation, type PresenterGrade, type SceneDirection, type Shot } from '@lms/course-schema';
 import { resolveScreenScene } from './media-screen';
 import { COMPOSE_PIPELINE_VERSION, ELEVENLABS_ADAPTER_VERSION, ElevenLabsAdapter, HEYGEN_ADAPTER_VERSION, HeyGenAdapter, describeMediaMode, directionLinesMatchSpoken, estimateMediaCostUsd, estimateNarrationSeconds, mediaConfigFromEnv, platformBrandName, resolveWatermark, sceneHashSync, singleShotAlphaKey, type MediaProviderConfig } from '@lms/media';
 
@@ -46,12 +46,8 @@ export function draftFingerprint(doc: CourseDocument): string {
 export const SCRIPT_MAX_CHARS = 5000;
 export const MEDIA_NODE_TYPES = new Set(['scenario', 'content', 'choice', 'consequence']);
 
-/** Texto falado de um nó (narração própria, senão o texto do bloco). */
-export function spokenTextOfNode(node: Record<string, unknown> & { type: string }): string {
-  const n = node as { type: string; body?: unknown; prompt?: unknown; narration?: unknown };
-  const nodeText = n.type === 'scenario' || n.type === 'content' || n.type === 'consequence' ? richTextToPlain(n.body as never) : n.type === 'choice' ? richTextToPlain(n.prompt as never) : '';
-  return typeof n.narration === 'string' && n.narration.trim() ? n.narration : nodeText;
-}
+/** Texto falado de um nó (narração própria, senão o texto do bloco). Mora em `@lms/course-schema` (o mapa mental também usa). */
+export { spokenTextOfNode };
 
 export interface SceneProductionRequest {
   lessonId: string;
