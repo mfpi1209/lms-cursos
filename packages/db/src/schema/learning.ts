@@ -209,3 +209,39 @@ export const taskSubmissionEvents = pgTable(
   },
   (t) => [index('task_submission_events_submission_idx').on(t.submissionId)],
 );
+
+export const videoReactionValueEnum = pgEnum('video_reaction_value', ['up', 'down']);
+export type VideoReactionValue = (typeof videoReactionValueEnum.enumValues)[number];
+
+/**
+ * "Joinha" do aluno numa cena de vídeo: gostei (`up`) ou não gostei (`down`). Uma por pessoa por cena de um curso
+ * (usuário + curso + aula + cena), para a opinião sobreviver a uma republicação: a matrícula pode mudar de versão e a
+ * linha continua. `courseVersionId` e `sceneHash` guardam a versão e a gravação que a pessoa viu (o hash muda quando a
+ * cena é regravada). O aluno só vê a própria marcação; a equipe vê números agrupados, nunca quem reagiu.
+ * `workspaceId` e `courseId` ficam na linha para o painel do estúdio somar sem junções.
+ */
+export const videoReactions = pgTable(
+  'video_reactions',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
+    courseId: text('course_id').notNull().references(() => courses.id, { onDelete: 'cascade' }),
+    enrollmentId: text('enrollment_id').notNull().references(() => enrollments.id, { onDelete: 'cascade' }),
+    lessonId: text('lesson_id').notNull(),
+    /** cena (id do nó) */
+    nodeId: text('node_id').notNull(),
+    /** versão publicada em que a pessoa reagiu (a última vez que marcou ou trocou) */
+    courseVersionId: text('course_version_id').notNull().references(() => courseVersions.id),
+    /** hash da gravação da cena vista (`media.generatedFrom.sceneHash`); `null` em vídeo enviado sem geração */
+    sceneHash: text('scene_hash'),
+    value: videoReactionValueEnum('value').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('video_reactions_user_scene_uq').on(t.userId, t.courseId, t.lessonId, t.nodeId),
+    index('video_reactions_course_idx').on(t.courseId, t.lessonId, t.nodeId),
+    index('video_reactions_enrollment_idx').on(t.enrollmentId),
+  ],
+);

@@ -1,0 +1,1230 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa mental: três estilos</title>
+<style>
+:root {
+  --bg: #f4f7fa;
+  --surface: #ffffff;
+  --surface-2: #eef1f6;
+  --fg: #1d1e4c;
+  --muted: #4a4d6e;
+  --faint: #5c5f80;
+  --line: #d8dce8;
+  --line-strong: #8a8da6;
+  --accent: #a84c00;
+  --accent-fill: #ff7a08;
+  --navy: #1d1e4c;
+  --font: Figtree, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 24px 48px -32px rgb(29 30 76 / .35);
+  --radius: 24px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  background-image: radial-gradient(60rem 32rem at 85% -10%, rgb(29 30 76 / .07), transparent 70%), radial-gradient(40rem 28rem at -5% 105%, rgb(255 122 8 / .10), transparent 70%);
+  background-attachment: fixed;
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+.sr { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.wrap { max-width: 1400px; margin: 0 auto; padding: 28px 16px 72px; }
+@media (min-width: 760px) { .wrap { padding: 44px 40px 96px; } }
+
+/* topo */
+.eyebrow { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); }
+.site-head h1 { margin: 6px 0 8px; font-size: clamp(30px, 5vw, 52px); line-height: 1.04; font-weight: 800; letter-spacing: -.025em; }
+.site-head h1 em { font-style: normal; color: var(--accent); }
+.site-head .lead { margin: 0; max-width: 62ch; color: var(--muted); font-size: clamp(16px, 1.6vw, 18px); }
+
+/* abas */
+.tabs-bar { position: sticky; top: 0; z-index: 20; margin: 22px -16px 0; padding: 10px 16px; background: rgb(244 247 250 / .88); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+@media (min-width: 760px) { .tabs-bar { margin: 28px -40px 0; padding: 12px 40px; } }
+.tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; max-width: 720px; box-shadow: 0 10px 30px -22px rgb(29 30 76 / .45); }
+.tab { appearance: none; border: 0; background: transparent; color: var(--muted); font: inherit; font-weight: 700; font-size: 14px; min-height: 44px; padding: 6px 10px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; transition: background .2s, color .2s; }
+.tab svg { flex: none; }
+.tab:hover { background: var(--surface-2); color: var(--fg); }
+.tab[aria-selected="true"] { background: var(--navy); color: #fff; }
+.tab .long { display: none; }
+@media (min-width: 620px) { .tab .long { display: inline; } .tab .short { display: none; } .tab { font-size: 15px; } }
+
+:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; box-shadow: 0 0 0 7px rgb(255 122 8 / .45); }
+.tab:focus-visible { outline-color: var(--accent-fill); box-shadow: none; }
+
+/* painéis */
+.panel { margin-top: 28px; }
+.panel-head { display: grid; gap: 14px; align-items: end; }
+@media (min-width: 980px) { .panel-head { grid-template-columns: 1fr auto; } }
+.panel h2 { margin: 0 0 4px; font-size: clamp(24px, 3vw, 34px); line-height: 1.1; font-weight: 800; letter-spacing: -.02em; }
+.panel h2 .n { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; margin-right: 10px; border-radius: 50%; background: var(--accent-fill); color: var(--navy); font-size: .8em; vertical-align: .08em; }
+.panel .desc { margin: 0; max-width: 64ch; color: var(--muted); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { appearance: none; font: inherit; font-weight: 700; font-size: 14px; min-height: 44px; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; text-decoration: none; transition: background .15s, border-color .15s, transform .15s; }
+.btn:hover { border-color: var(--line-strong); background: #fbfcfd; }
+.btn:active { transform: translateY(1px); }
+.btn.icon { width: 44px; padding: 0; }
+.btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; }
+.btn.primary:hover { background: #2a2c64; }
+.btn.orange { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--navy); }
+.btn.orange:hover { background: #f07000; }
+.btn svg { flex: none; }
+.btn[aria-busy="true"] { opacity: .6; pointer-events: none; }
+
+.stage-card { margin-top: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); position: relative; }
+.hint { margin: 10px 2px 0; font-size: 13px; color: var(--faint); }
+
+.notes { display: grid; gap: 10px; margin-top: 18px; }
+@media (min-width: 900px) { .notes { grid-template-columns: 1fr 1fr; } }
+.note { margin: 0; padding: 14px 16px 14px 18px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); color: var(--muted); font-size: 15px; position: relative; overflow: hidden; }
+.note::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: #14a38b; }
+.note.limit::before { background: #c2255c; }
+.note strong { color: var(--fg); }
+
+/* 1. radial */
+.radial-stage { position: relative; overflow: hidden; height: 500px; border-radius: var(--radius); touch-action: none; cursor: grab; background: #fff; }
+@media (min-width: 760px) { .radial-stage { height: clamp(520px, 74vh, 800px); } }
+.radial-stage.dragging { cursor: grabbing; }
+.radial-canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.radial-canvas svg { display: block; }
+.hit { position: absolute; appearance: none; background: transparent; border: 0; padding: 0; margin: 0; border-radius: 22px; cursor: pointer; }
+.hit:focus-visible { outline: 5px solid var(--navy); outline-offset: 5px; box-shadow: 0 0 0 14px rgb(255 122 8 / .5); }
+#radial-svg .chip .bg { transition: stroke-width .2s; }
+#radial-svg .chip.hot .bg, #radial-svg .chip.sel .bg { stroke-width: 3.5; }
+#radial-svg.ready .dimable { transition: opacity .35s ease; }
+#radial-svg .dim { opacity: .14; }
+#radial-svg .leaf { opacity: 0; transform-box: fill-box; transform-origin: center; animation: leafIn .45s cubic-bezier(.2,.9,.3,1.2) forwards; }
+@keyframes leafIn { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+.zoom-ctl { position: absolute; right: 12px; top: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
+.zoom-ctl .btn { box-shadow: 0 6px 16px -10px rgb(29 30 76 / .5); }
+.infobar { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 4; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 10px 10px 16px; background: rgb(255 255 255 / .96); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 18px 40px -24px rgb(29 30 76 / .55); }
+.infobar .txt { flex: 1 1 200px; min-width: 0; }
+.infobar .k { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.infobar .t { margin: 0; font-weight: 700; line-height: 1.3; }
+.infobar .acts { display: flex; gap: 6px; }
+@media (max-width: 520px) { .infobar { padding: 8px 8px 8px 12px; gap: 8px; } .infobar .txt { flex-basis: 100%; } .infobar .t { font-size: 15px; } .infobar .acts { width: 100%; } .infobar .acts .orange { flex: 1; } }
+
+/* 2. trilha */
+.trail-top { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; padding: 16px 18px 0; }
+.progress { flex: 1 1 260px; }
+.progress p { margin: 0 0 6px; font-weight: 700; font-size: 15px; }
+.progress p span { color: var(--muted); font-weight: 500; }
+.bar { height: 10px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.bar i { display: block; height: 100%; width: calc(4 / 13 * 100%); border-radius: 99px; background: linear-gradient(90deg, #ff7a08, #4361ee); }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); font-weight: 600; }
+.legend li { display: inline-flex; align-items: center; gap: 6px; }
+.trail-stage { position: relative; }
+.trail-stage svg { display: block; }
+.trail-hits { position: absolute; inset: 0; pointer-events: none; }
+.station-hit { position: absolute; pointer-events: auto; appearance: none; border: 0; background: transparent; border-radius: 16px; cursor: pointer; padding: 0; }
+.station-hit:hover { background: rgb(29 30 76 / .045); }
+.station-hit[aria-expanded="true"] { background: rgb(255 122 8 / .10); }
+#trail-svg .halo { transform-box: fill-box; transform-origin: center; animation: halo 2.2s ease-out infinite; }
+@keyframes halo { 0% { transform: scale(.7); opacity: .55; } 80%, 100% { transform: scale(1.9); opacity: 0; } }
+#trail-svg .bob { animation: bob 2.4s ease-in-out infinite; }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.tcard { scroll-margin: 96px 0 24px; position: absolute; z-index: 5; width: 340px; max-width: calc(100% - 24px); padding: 18px 18px 16px; background: #fff; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 30px 60px -28px rgb(29 30 76 / .55); animation: pop .22s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px) scale(.98); } to { opacity: 1; transform: none; } }
+.tcard .bandline { position: absolute; left: 18px; right: 18px; top: 0; height: 5px; border-radius: 0 0 6px 6px; }
+.tcard .k { margin: 4px 40px 2px 0; font-size: 12px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.tcard h3 { margin: 0 40px 8px 0; font-size: 19px; line-height: 1.25; font-weight: 800; }
+.tcard h3:focus { outline: none; }
+.tcard .x { position: absolute; right: 8px; top: 8px; }
+.status-chip { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 3px 10px 3px 8px; border-radius: 99px; font-size: 12.5px; font-weight: 800; }
+.status-chip.done { background: var(--navy); color: #fff; }
+.status-chip.here { background: var(--accent-fill); color: var(--navy); }
+.status-chip.todo { background: var(--surface-2); color: var(--muted); }
+.ideas { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.ideas li { display: grid; grid-template-columns: 20px 1fr; gap: 8px; align-items: start; font-size: 15px; line-height: 1.35; }
+.ideas li svg { margin-top: 2px; }
+
+/* 3. painel */
+.cards-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; align-items: baseline; padding: 20px 20px 0; }
+.cards-head h3 { margin: 0; font-size: clamp(22px, 2.4vw, 28px); font-weight: 800; letter-spacing: -.02em; }
+.cards-head p { margin: 0; color: var(--muted); font-weight: 600; font-size: 14px; }
+.cards { display: grid; gap: 16px; padding: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); align-items: start; }
+@media (min-width: 760px) { .cards { padding: 20px; gap: 18px; } }
+.mcard { border-radius: 22px; background: var(--tint); overflow: hidden; border: 1px solid color-mix(in srgb, var(--mid) 60%, transparent); }
+.band { position: relative; display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; padding: 18px 18px 16px; background: var(--fill); color: var(--on); overflow: hidden; }
+.band::after { content: ""; position: absolute; right: -40px; top: -50px; width: 150px; height: 150px; border-radius: 50%; border: 18px solid currentColor; opacity: .12; }
+.band .num { font-size: 40px; line-height: .9; font-weight: 800; letter-spacing: -.04em; }
+.band .eyebrow { color: inherit; font-size: 11.5px; }
+.band h3 { margin: 2px 0 4px; font-size: 20px; line-height: 1.15; font-weight: 800; }
+.band .meta { margin: 0; font-size: 13px; font-weight: 600; }
+.lessons { list-style: none; margin: 0; padding: 12px; display: grid; gap: 10px; }
+.lesson { background: #fff; border-radius: 16px; padding: 4px 12px 12px; box-shadow: 0 1px 0 rgb(29 30 76 / .06), 0 8px 20px -18px rgb(29 30 76 / .5); border-left: 4px solid var(--fill); }
+.lesson h4 { margin: 0; font-size: inherit; }
+.lesson-btn { appearance: none; width: 100%; border: 0; background: transparent; font: inherit; color: var(--fg); text-align: left; display: grid; grid-template-columns: 28px 1fr 20px; gap: 10px; align-items: start; padding: 10px 0 8px; min-height: 44px; cursor: pointer; border-radius: 10px; }
+.lesson-btn .n { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--fill); color: var(--on); font-weight: 800; font-size: 13px; }
+.lesson-btn .t { font-weight: 700; font-size: 15px; line-height: 1.3; padding-top: 3px; }
+.lesson-btn .chev { margin-top: 5px; transition: transform .2s; color: var(--faint); }
+.lesson-btn[aria-expanded="false"] .chev { transform: rotate(-90deg); }
+.tags { list-style: none; margin: 2px 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.tags li { padding: 4px 10px; border-radius: 10px; background: var(--tint); color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1.3; border: 1px solid color-mix(in srgb, var(--mid) 55%, transparent); }
+.open-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 13.5px; font-weight: 800; color: var(--ink); text-decoration: none; border-radius: 8px; }
+.open-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  #radial-svg .leaf { opacity: 1; }
+}
+
+@media print {
+  @page { size: A4 landscape; margin: 10mm; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #fff; }
+  .wrap { padding: 0; max-width: none; }
+  .site-head, .tabs-bar, .toolbar, .notes, .hint, .infobar, .zoom-ctl, .panel .desc, .tcard, .hit, .trail-hits { display: none !important; }
+  .panel { margin: 0; }
+  .panel h2 { font-size: 16pt; margin-bottom: 6px; }
+  .stage-card { box-shadow: none; border: 0; margin: 0; }
+  .radial-stage { height: auto; overflow: visible; }
+  .radial-canvas { position: static; transform: none !important; width: 100% !important; height: auto !important; }
+  .radial-canvas svg { width: 100%; height: auto; }
+  .trail-stage svg { width: 100%; height: auto; }
+  .cards-head { padding: 0 0 6px; }
+  .cards { grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0; }
+  .mcard { break-inside: avoid; border-radius: 12px; }
+  .band { padding: 10px; }
+  .band .num { font-size: 22pt; }
+  .band h3 { font-size: 12pt; }
+  .lessons { padding: 6px; gap: 6px; }
+  .lesson { padding: 2px 8px 6px; box-shadow: none; break-inside: avoid; }
+  .lesson-btn { padding: 6px 0 4px; min-height: 0; grid-template-columns: 20px 1fr 0; }
+  .lesson-btn .n { width: 20px; height: 20px; font-size: 9pt; }
+  .lesson-btn .t { font-size: 9.5pt; padding-top: 1px; }
+  .lesson-btn .chev, .open-link { display: none; }
+  .tags { display: flex !important; gap: 3px; margin: 0; }
+  .tags li { font-size: 8pt; padding: 2px 6px; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="site-head">
+    <p class="eyebrow">DNA Work · Estudo de design</p>
+    <h1>Mapa mental do curso: <em>três estilos</em></h1>
+    <p class="lead">O mesmo curso, Minha primeira vaga, desenhado de três jeitos. Toque nas aulas, compare e escolha o que vai para o aplicativo.</p>
+  </header>
+
+  <div class="tabs-bar">
+    <div class="tabs" role="tablist" aria-label="Estilos de mapa mental">
+      <button class="tab" role="tab" id="tab-radial" aria-controls="radial" data-target="radial" aria-selected="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M14.5 10C17 7 18 6 21 5M9.5 14C7 17 6 18 3 19M14.5 14c2.5 2 4 3 6.5 3M9.5 10C7 8 5.5 6.5 3 6"/></svg>
+        <span class="long">Mapa radial</span><span class="short">Radial</span>
+      </button>
+      <button class="tab" role="tab" id="tab-trilha" aria-controls="trilha" data-target="trilha" aria-selected="false" tabindex="-1">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 0 8H9a4 4 0 0 0 0 8h10"/><circle cx="5" cy="4" r="1.6" fill="currentColor"/><circle cx="19" cy="20" r="1.6" fill="currentColor"/></svg>
+        <span class="long">Trilha do curso</span><span class="short">Trilha</span>
+      </button>
+      <button class="tab" role="tab" id="tab-painel" aria-controls="painel" data-target="painel" aria-selected="false" tabindex="-1">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="8" height="10" rx="2"/><rect x="13" y="3" width="8" height="6" rx="2"/><rect x="3" y="15" width="8" height="6" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/></svg>
+        <span class="long">Painel de cartões</span><span class="short">Painel</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 1. RADIAL -->
+  <section class="panel" id="radial" role="tabpanel" aria-labelledby="tab-radial" tabindex="-1">
+    <div class="panel-head">
+      <div>
+        <h2><span class="n" aria-hidden="true">1</span>Mapa radial orgânico</h2>
+        <p class="desc">O curso no centro, um ramo por módulo e as aulas nas pontas. Toque numa aula para ver as ideias-chave brotarem como folhas.</p>
+      </div>
+      <div class="toolbar">
+        <button class="btn" type="button" id="radial-replay"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>Crescer de novo</button>
+        <button class="btn primary" type="button" id="radial-download"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Baixar como imagem</button>
+      </div>
+    </div>
+    <div class="stage-card">
+      <div class="radial-stage" id="radial-stage">
+        <div class="radial-canvas" id="radial-canvas">
+          <svg id="radial-svg" role="img" aria-label="Mapa radial do curso Minha primeira vaga"></svg>
+          <div id="radial-hits"></div>
+        </div>
+        <div class="zoom-ctl">
+          <button class="btn icon" type="button" id="zoom-in" aria-label="Aproximar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button class="btn icon" type="button" id="zoom-out" aria-label="Afastar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button class="btn icon" type="button" id="zoom-fit" aria-label="Ver o mapa inteiro"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+        <div class="infobar" id="radial-info" hidden>
+          <div class="txt" aria-live="polite">
+            <p class="k" id="ri-k"></p>
+            <p class="t" id="ri-t"></p>
+            <ul class="sr" id="ri-ideas"></ul>
+          </div>
+          <div class="acts">
+            <a class="btn orange" href="#" id="ri-open">Abrir a aula<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+            <button class="btn icon" type="button" id="ri-close" aria-label="Fechar a aula e ver o mapa inteiro"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="hint">Arraste para mover. Use os botões, a pinça ou Ctrl com a roda do mouse para aproximar. Tab passa pelas aulas.</p>
+    <div class="notes">
+      <p class="note"><strong>Bom para:</strong> ver o curso como um todo e revisar as ideias de uma aula sem perder o contexto. É o formato que o aluno reconhece logo como mapa mental, e fica bonito em tela grande e impresso.</p>
+      <p class="note limit"><strong>Limite:</strong> com 13 aulas o desenho fica pequeno no celular. O aluno precisa aproximar e arrastar, e as ideias aparecem uma aula por vez. Cursos com mais de 16 aulas pedem outro arranjo.</p>
+    </div>
+  </section>
+
+  <!-- 2. TRILHA -->
+  <section class="panel" id="trilha" role="tabpanel" aria-labelledby="tab-trilha" tabindex="-1" hidden>
+    <div class="panel-head">
+      <div>
+        <h2><span class="n" aria-hidden="true">2</span>Trilha do curso</h2>
+        <p class="desc">Uma estação por aula, na ordem do curso, com a cor de cada módulo. A trilha mostra onde o aluno está e o que vem depois. Toque numa estação para ver as ideias-chave.</p>
+      </div>
+      <div class="toolbar">
+        <button class="btn primary" type="button" id="trail-download"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Baixar como imagem</button>
+      </div>
+    </div>
+    <div class="stage-card">
+      <div class="trail-top">
+        <div class="progress">
+          <p>4 de 13 aulas feitas <span>· faltam 9</span></p>
+          <div class="bar" role="progressbar" aria-label="Progresso no curso" aria-valuemin="0" aria-valuemax="13" aria-valuenow="4"><i></i></div>
+        </div>
+        <ul class="legend" aria-label="Legenda">
+          <li><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#1d1e4c"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>Feito</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fff" stroke="#ff7a08" stroke-width="3.5"/><circle cx="12" cy="12" r="4" fill="#ff7a08"/></svg>Você está aqui</li>
+          <li><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="#fff" stroke="#8a8da6" stroke-width="2.5"/></svg>A fazer</li>
+        </ul>
+      </div>
+      <div class="trail-stage" id="trail-stage">
+        <svg id="trail-svg" role="img" aria-label="Trilha do curso Minha primeira vaga"></svg>
+        <div class="trail-hits" id="trail-hits"></div>
+        <div class="tcard" id="trail-card" role="dialog" aria-labelledby="tc-title" hidden>
+          <span class="bandline" id="tc-band" aria-hidden="true"></span>
+          <button class="btn icon x" type="button" id="tc-close" aria-label="Fechar"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <p class="k" id="tc-k"></p>
+          <h3 id="tc-title" tabindex="-1"></h3>
+          <p class="status-chip" id="tc-status"></p>
+          <ul class="ideas" id="tc-ideas"></ul>
+          <a class="btn orange" href="#" id="tc-open">Abrir a aula<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
+      </div>
+    </div>
+    <div class="notes">
+      <p class="note"><strong>Bom para:</strong> celular, porque rola de cima para baixo como uma lista. Mostra o progresso, deixa claro qual é a próxima aula e dá vontade de seguir para a próxima estação.</p>
+      <p class="note limit"><strong>Limite:</strong> mostra a ordem, não a relação entre as ideias. As ideias ficam escondidas até o toque, então não serve para revisar o curso inteiro de uma vez.</p>
+    </div>
+  </section>
+
+  <!-- 3. PAINEL -->
+  <section class="panel" id="painel" role="tabpanel" aria-labelledby="tab-painel" tabindex="-1" hidden>
+    <div class="panel-head">
+      <div>
+        <h2><span class="n" aria-hidden="true">3</span>Painel de cartões</h2>
+        <p class="desc">Um cartão por módulo, com as aulas como blocos e as ideias-chave como etiquetas. O curso inteiro numa tela, pronto para imprimir ou guardar.</p>
+      </div>
+      <div class="toolbar">
+        <button class="btn" type="button" id="cards-toggle" aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/></svg><span>Recolher ideias</span></button>
+        <button class="btn" type="button" id="cards-print"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg>Imprimir</button>
+        <button class="btn primary" type="button" id="cards-download"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Baixar como imagem</button>
+      </div>
+    </div>
+    <div class="stage-card">
+      <div class="cards-head">
+        <h3 id="cards-title"></h3>
+        <p id="cards-meta"></p>
+      </div>
+      <div class="cards" id="cards"></div>
+    </div>
+    <div class="notes">
+      <p class="note"><strong>Bom para:</strong> revisar antes de uma entrevista, imprimir numa folha e guardar como imagem. Tudo fica legível sem tocar em nada, e funciona bem com leitor de tela.</p>
+      <p class="note limit"><strong>Limite:</strong> é o menos parecido com um mapa mental; lembra mais um resumo. No celular vira uma coluna longa de texto, e a ligação entre os módulos não aparece no desenho.</p>
+    </div>
+  </section>
+</div>
+
+<script type="application/json" id="dados">
+{"curso":"Minha primeira vaga","modulos":[{"titulo":"Descubra o que você tem","aulas":[{"id":"aula_01","titulo":"Como reconhecer experiências que entram no currículo","ideias":["Experiência não é só carteira assinada","Escola, família e bairro contam","Pergunte onde assumiu responsabilidade","Pergunte o que fazia ali","Conte o exemplo e deixe a habilidade aparecer"]},{"id":"aula_02","titulo":"Como ler uma vaga e decidir se candidatar","ideias":["Separe obrigatório de desejável","Obrigatório aparece como requisitos ou é preciso","Diferencial aparece como será um plus","Leia as atividades da vaga","O que falta vira estou aprendendo"]},{"id":"aula_03","titulo":"Como procurar vagas e reconhecer golpes","ideias":["Vaga boa não aparece num lugar só","Olhe trabalhe conosco das empresas e LinkedIn","Professores, vizinhos e amigos sabem de vagas","Nunca pague para conseguir uma vaga","Na dúvida, confira no site oficial"]}]},{"titulo":"Mostre quem você é","aulas":[{"id":"aula_04","titulo":"Currículo de uma página","ideias":["Currículo de primeiro emprego cabe em uma página","Inclua contato, objetivo, formação e habilidades","Não coloque documentos, foto ou estado civil","Use verbo, o que fazia e número verdadeiro","Revise o português duas vezes"]},{"id":"aula_05","titulo":"Prepare seu perfil profissional","ideias":["LinkedIn não é só para quem já trabalha","Foto simples, rosto visível e fundo limpo","Título diz o que estuda e o que busca","Sobre curto em três frases","Conexões: colegas, professores e pessoas da área"]},{"id":"aula_06","titulo":"Como escrever uma mensagem para pedir uma conversa","ideias":["Indicação começa com uma conversa","Peça quinze minutos para entender o trabalho","Mensagem curta: quem é e por que escolheu","Faça um pedido simples","Sem resposta, lembrete gentil e siga em frente"]}]},{"titulo":"Passe pelas etapas","aulas":[{"id":"aula_07","titulo":"Como se organizar nas etapas do processo seletivo","ideias":["Processo seletivo funciona como funil","Cada etapa observa uma coisa diferente","Faça o teste em horário calmo","Leia as instruções até o fim","Não trave numa questão"]},{"id":"aula_08","titulo":"Como participar de uma dinâmica de grupo","ideias":["Na dinâmica, você resolve um problema em grupo","Sumir e atropelar pesam contra","Ouça, dê ideias e ajude a decidir","Cuide do tempo, resuma ou convide quem não falou","Boa participação vale mais que muita fala"]}]},{"titulo":"Arrase na entrevista","aulas":[{"id":"aula_09","titulo":"Como responder \"fale sobre você\"","ideias":["Use três frases para se apresentar","Primeira: o que você faz hoje","Segunda: experiência de orgulho","Terceira: o que busca e por que a vaga","Decore a ordem, não as palavras"]},{"id":"aula_10","titulo":"Como contar o que você fez, com exemplos","ideias":["Conte o contexto em uma frase","Diga o que eu fiz, com eu","Termine com o resultado ou aprendizado","Evite falar só nós","Experiências pequenas e verdadeiras funcionam"]},{"id":"aula_11","titulo":"Como responder perguntas difíceis da entrevista","ideias":["Ponto fraco real, pequeno e com ação","Evite não tenho ponto fraco","Veja o que a empresa faz antes da entrevista","Ligue seu interesse à vaga e à empresa","Pesquise e pergunte a faixa prevista"]},{"id":"aula_12","titulo":"Prepare a entrevista e os próximos passos","ideias":["Prepare tudo uns quinze minutos antes","Teste o link e carregue o celular ou computador","Luz na frente e câmera na altura dos olhos","Tenha duas perguntas prontas","Um não é treino: pergunte o que melhorar"]},{"id":"aula_13","titulo":"Enquanto a resposta não vem","ideias":["Monte seu quadro de candidaturas","Anote data de retorno, canal e nome da vaga","Passou o prazo? Uma mensagem basta","Silêncio não é nota sobre você","Confira a proposta antes do sim"]}]}]}
+</script>
+
+<script>
+(function () {
+'use strict';
+
+/* ---------- dados e base ---------- */
+const DATA = JSON.parse(document.getElementById('dados').textContent);
+const FONT = "Figtree, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
+const NAVY = '#1d1e4c', MUTED = '#4a4d6e', LINE = '#d8dce8';
+// cor de preenchimento, texto sobre ela, tinta para texto em fundo claro, fundo claro, tom médio
+const PAL = [
+  { fill: '#FF7A08', on: '#1D1E4C', ink: '#A84C00', tint: '#FFF1E5', mid: '#FFC48F' },
+  { fill: '#4361EE', on: '#FFFFFF', ink: '#2C3FB8', tint: '#ECEFFE', mid: '#AEBBF7' },
+  { fill: '#14A38B', on: '#1D1E4C', ink: '#0A6B5B', tint: '#E4F6F2', mid: '#9ED9CE' },
+  { fill: '#C2255C', on: '#FFFFFF', ink: '#A01D4C', tint: '#FBE9EF', mid: '#E8A3BB' }
+];
+let num = 0;
+DATA.modulos.forEach((m, mi) => { m.idx = mi; m.cor = PAL[mi % PAL.length]; m.aulas.forEach(a => { a.num = ++num; a.mod = m; }); });
+const AULAS = DATA.modulos.flatMap(m => m.aulas);
+const TOTAL_IDEIAS = AULAS.reduce((s, a) => s + a.ideias.length, 0);
+const DONE = 4, CURRENT = 5;
+const status = a => a.num <= DONE ? 'done' : a.num === CURRENT ? 'here' : 'todo';
+const STATUS_TXT = { done: 'Feito', here: 'Você está aqui', todo: 'A fazer' };
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+const mctx = document.createElement('canvas').getContext('2d');
+function tw(text, font) { mctx.font = font; return mctx.measureText(text).width; }
+function wrap(text, font, maxW, maxLines) {
+  maxLines = maxLines || 9;
+  const words = text.split(/\s+/); const lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (!cur || tw(t, font) <= maxW) cur = t; else { lines.push(cur); cur = w; } }
+  if (cur) lines.push(cur);
+  if (lines.length > maxLines) {
+    const keep = lines.slice(0, maxLines);
+    let rest = lines.slice(maxLines - 1).join(' ');
+    while (rest.length > 1 && tw(rest + '…', font) > maxW) rest = rest.slice(0, -1);
+    keep[maxLines - 1] = rest.trimEnd() + '…';
+    return keep;
+  }
+  return lines;
+}
+const f = (w, s) => `${w} ${s}px ${FONT}`;
+const NS = 'http://www.w3.org/2000/svg';
+function S(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const k in attrs) if (attrs[k] != null) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function T(parent, lines, x, y, o) {
+  const t = S('text', { x, y, 'font-size': o.size, 'font-weight': o.weight || 400, fill: o.fill || NAVY, 'text-anchor': o.anchor || 'start', 'letter-spacing': o.ls || null, opacity: o.opacity }, parent);
+  (Array.isArray(lines) ? lines : [lines]).forEach((l, i) => { const sp = S('tspan', { x, dy: i ? o.lh : 0 }, t); sp.textContent = l; });
+  return t;
+}
+function svgIcon(kind, color) {
+  if (kind === 'leaf') return `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20C4 10 10 4 20 4c0 10-6 16-16 16z" fill="${color}"/><path d="M5 19L15 9" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/></svg>`;
+  return '';
+}
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* ---------- exportar SVG para PNG ---------- */
+async function exportPNG(svgEl, filename, btn) {
+  try {
+    if (btn) btn.setAttribute('aria-busy', 'true');
+    const w = +svgEl.getAttribute('width'), h = +svgEl.getAttribute('height');
+    const clone = svgEl.cloneNode(true);
+    clone.querySelectorAll('[data-noexport]').forEach(n => n.remove());
+    clone.querySelectorAll('[opacity]').forEach(n => { if (n.hasAttribute('data-grow')) n.setAttribute('opacity', '1'); });
+    clone.removeAttribute('class'); clone.removeAttribute('style');
+    clone.setAttribute('xmlns', NS);
+    clone.setAttribute('width', w); clone.setAttribute('height', h);
+    const str = new XMLSerializer().serializeToString(clone);
+    const img = new Image();
+    await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('svg')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(str); });
+    const scale = Math.min(2, 8000 / Math.max(w, h));
+    const c = document.createElement('canvas');
+    c.width = Math.round(w * scale); c.height = Math.round(h * scale);
+    const g = c.getContext('2d');
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);
+    g.setTransform(scale, 0, 0, scale, 0, 0);
+    g.drawImage(img, 0, 0, w, h);
+    await new Promise((res, rej) => c.toBlob(b => {
+      if (!b) return rej(new Error('blob'));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(b); a.download = filename;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      res();
+    }, 'image/png'));
+  } catch (e) {
+    alert('Não deu para gerar a imagem neste navegador. Tente pelo Chrome ou use Imprimir.');
+  } finally { if (btn) btn.removeAttribute('aria-busy'); }
+}
+
+/* ---------- curvas ---------- */
+function bez(P, t) {
+  const u = 1 - t;
+  return [
+    u*u*u*P[0][0] + 3*u*u*t*P[1][0] + 3*u*t*t*P[2][0] + t*t*t*P[3][0],
+    u*u*u*P[0][1] + 3*u*u*t*P[1][1] + 3*u*t*t*P[2][1] + t*t*t*P[3][1]
+  ];
+}
+function bezD(P, t) {
+  const u = 1 - t;
+  return [
+    3*u*u*(P[1][0]-P[0][0]) + 6*u*t*(P[2][0]-P[1][0]) + 3*t*t*(P[3][0]-P[2][0]),
+    3*u*u*(P[1][1]-P[0][1]) + 6*u*t*(P[2][1]-P[1][1]) + 3*t*t*(P[3][1]-P[2][1])
+  ];
+}
+// faixa que afina de w0 para w1, desenhada até "prog" (0 a 1)
+function ribbon(P, w0, w1, prog) {
+  if (prog <= 0.001) return '';
+  const N = 36, L = [], R = [];
+  let lastW = w0;
+  for (let i = 0; i <= N; i++) {
+    const t = (i / N) * prog;
+    const p = bez(P, t), d = bezD(P, t);
+    const len = Math.hypot(d[0], d[1]) || 1;
+    const nx = -d[1] / len, ny = d[0] / len;
+    const w = (w0 + (w1 - w0) * Math.pow(t, .8)) / 2; lastW = w;
+    L.push([p[0] + nx * w, p[1] + ny * w]);
+    R.push([p[0] - nx * w, p[1] - ny * w]);
+  }
+  const r = n => n.toFixed(1);
+  let d = `M${r(R[0][0])} ${r(R[0][1])}A${r(w0/2)} ${r(w0/2)} 0 0 0 ${r(L[0][0])} ${r(L[0][1])}`;
+  for (let i = 1; i <= N; i++) d += `L${r(L[i][0])} ${r(L[i][1])}`;
+  d += `A${r(lastW)} ${r(lastW)} 0 0 0 ${r(R[N][0])} ${r(R[N][1])}`;
+  for (let i = N - 1; i >= 0; i--) d += `L${r(R[i][0])} ${r(R[i][1])}`;
+  return d + 'Z';
+}
+
+/* ======================================================
+   1. MAPA RADIAL
+   ====================================================== */
+const RW = 1840, RH = 1040, CX = RW / 2, CY = RH / 2;
+const radial = { built: false, items: [], chips: {}, sel: null, view: { s: 1, x: 0, y: 0 }, anim: 0, grown: false };
+
+function buildRadial() {
+  const svg = $('#radial-svg');
+  svg.innerHTML = '';
+  svg.setAttribute('width', RW); svg.setAttribute('height', RH);
+  svg.setAttribute('viewBox', `0 0 ${RW} ${RH}`);
+  svg.setAttribute('font-family', FONT);
+  const canvas = $('#radial-canvas');
+  canvas.style.width = RW + 'px'; canvas.style.height = RH + 'px';
+  const hits = $('#radial-hits'); hits.innerHTML = '';
+  radial.items = []; radial.chips = {};
+
+  const defs = S('defs', null, svg);
+  const pat = S('pattern', { id: 'r-dots', width: 26, height: 26, patternUnits: 'userSpaceOnUse' }, defs);
+  S('circle', { cx: 2, cy: 2, r: 1.3, fill: NAVY, opacity: .09 }, pat);
+  const glow = S('radialGradient', { id: 'r-glow', cx: '50%', cy: '50%', r: '50%' }, defs);
+  S('stop', { offset: '0%', 'stop-color': '#FF7A08', 'stop-opacity': .16 }, glow);
+  S('stop', { offset: '100%', 'stop-color': '#FF7A08', 'stop-opacity': 0 }, glow);
+
+  S('rect', { width: RW, height: RH, fill: '#ffffff' }, svg);
+  S('rect', { width: RW, height: RH, fill: 'url(#r-dots)' }, svg);
+  S('circle', { cx: CX, cy: CY, r: 300, fill: 'url(#r-glow)' }, svg);
+  T(svg, 'Mapa mental do curso', 40, 52, { size: 15, weight: 800, fill: '#A84C00', ls: 1.5 });
+  T(svg, DATA.curso, 40, 84, { size: 26, weight: 800, fill: NAVY });
+
+  const lb = S('g', null, svg), ll = S('g', null, svg);
+  const leaves = S('g', { id: 'r-leaves', 'data-noexport': '' }, svg);
+  radial.leavesLayer = leaves;
+
+  const sides = [{ dir: 1, mods: [0, 1] }, { dir: -1, mods: [3, 2] }];
+  let order = 0;
+  sides.forEach(side => {
+    const mods = side.mods.map(i => DATA.modulos[i]).filter(Boolean);
+    const total = mods.reduce((s, m) => s + m.aulas.length, 0);
+    const GAP = .9;
+    const units = (total - 1) + GAP * (mods.length - 1);
+    const top = 150, bottom = RH - 70;
+    const step = (bottom - top) / Math.max(units, 1);
+    let u = 0;
+    mods.forEach((m, k) => {
+      if (k) u += GAP;
+      const c = m.cor, dir = side.dir;
+      const ys = m.aulas.map((a, j) => top + (u + j) * step);
+      u += m.aulas.length;
+      const mean = ys.reduce((s, y) => s + y, 0) / ys.length;
+      const py = CY + (mean - CY) * .78, px = CX + dir * 245;
+      // pílula do módulo
+      const tl = wrap(m.titulo, f(800, 17), 150, 2);
+      const eb = 'MÓDULO ' + (m.idx + 1);
+      const pw = Math.max(...tl.map(l => tw(l, f(800, 17))), tw(eb, f(800, 11)) + 16) + 40;
+      const ph = 16 + 12 + 8 + tl.length * 21 + 12;
+      const inner = px - dir * pw / 2, outer = px + dir * pw / 2;
+      const mainP = [[CX + dir * 40, CY], [CX + dir * 150, CY + (py - CY) * .12], [inner - dir * 120, py], [inner + dir * 12, py]];
+      const mainEl = S('path', { fill: c.fill, class: 'dimable', 'data-m': m.idx }, lb);
+      radial.items.push({ kind: 'b', el: mainEl, P: mainP, w0: 34, w1: 16, t0: .02 + order * .03, t1: .38 + order * .03 });
+      const pg = S('g', { class: 'dimable', 'data-m': m.idx, 'data-grow': '', opacity: 0 }, ll);
+      S('rect', { x: px - pw / 2, y: py - ph / 2 + 4, width: pw, height: ph, rx: 22, fill: NAVY, opacity: .12 }, pg);
+      S('rect', { x: px - pw / 2, y: py - ph / 2, width: pw, height: ph, rx: 22, fill: c.fill }, pg);
+      T(pg, eb, px, py - ph / 2 + 16 + 10, { size: 11, weight: 800, fill: c.on, anchor: 'middle', ls: 1.4 });
+      T(pg, tl, px, py - ph / 2 + 16 + 12 + 8 + 15, { size: 17, weight: 800, fill: c.on, anchor: 'middle', lh: 21 });
+      radial.items.push({ kind: 'o', el: pg, t0: .3 + order * .03, t1: .42 + order * .03 });
+
+      m.aulas.forEach((a, j) => {
+        const ay = ys[j], dx = CX + dir * 470;
+        const subP = [[outer - dir * 10, py], [outer + dir * 70, py], [dx - dir * 100, ay], [dx, ay]];
+        const subEl = S('path', { fill: c.fill, class: 'dimable', 'data-m': m.idx, 'data-a': a.id }, lb);
+        const t0 = .38 + order * .03 + j * .035;
+        radial.items.push({ kind: 'b', el: subEl, P: subP, w0: 11, w1: 3.5, t0, t1: t0 + .3 });
+        // chip da aula
+        const lines = wrap(a.titulo, f(600, 15), 200, 3);
+        const textW = Math.max(...lines.map(l => tw(l, f(600, 15))));
+        const ch = Math.max(38, lines.length * 19 + 16);
+        const x1 = dx - dir * 20, x2 = dx + dir * (26 + textW + 16);
+        const rx = Math.min(x1, x2), rw = Math.abs(x2 - x1), ry = ay - ch / 2;
+        const g = S('g', { class: 'chip dimable', 'data-m': m.idx, 'data-a': a.id, 'data-grow': '', opacity: 0 }, ll);
+        S('rect', { x: rx, y: ry + 3, width: rw, height: ch, rx: Math.min(ch / 2, 19), fill: NAVY, opacity: .08 }, g);
+        S('rect', { class: 'bg', x: rx, y: ry, width: rw, height: ch, rx: Math.min(ch / 2, 19), fill: '#fff', stroke: c.fill, 'stroke-width': 1.6 }, g);
+        S('circle', { cx: dx, cy: ay, r: 15, fill: c.fill }, g);
+        T(g, String(a.num), dx, ay + 4.6, { size: 13, weight: 800, fill: c.on, anchor: 'middle' });
+        T(g, lines, dx + dir * 26, ay - (lines.length * 19) / 2 + 14.5, { size: 15, weight: 600, fill: NAVY, anchor: dir > 0 ? 'start' : 'end', lh: 19 });
+        radial.items.push({ kind: 'o', el: g, t0: t0 + .24, t1: t0 + .36 });
+        radial.chips[a.id] = { g, a, dir, ay, rx, ry, rw, ch, outerX: dir > 0 ? rx + rw : rx };
+        // botão por cima
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'hit';
+        b.style.left = (rx - 4) + 'px'; b.style.top = (ry - 4) + 'px';
+        b.style.width = (rw + 8) + 'px'; b.style.height = (ch + 8) + 'px';
+        b.setAttribute('aria-expanded', 'false');
+        b.setAttribute('aria-controls', 'radial-info');
+        b.innerHTML = `<span class="sr">Aula ${a.num}: ${esc(a.titulo)}. Módulo ${m.idx + 1}. Mostrar ideias-chave</span>`;
+        b.addEventListener('click', () => selectAula(a.id === radial.sel ? null : a.id));
+        b.addEventListener('pointerenter', () => g.classList.add('hot'));
+        b.addEventListener('pointerleave', () => g.classList.remove('hot'));
+        b.addEventListener('focus', () => { g.classList.add('hot'); ensureVisible(radial.chips[a.id]); });
+        b.addEventListener('blur', () => g.classList.remove('hot'));
+        hits.appendChild(b);
+        radial.chips[a.id].btn = b;
+      });
+      order++;
+    });
+  });
+
+  // centro
+  const cg = S('g', { 'data-grow': '', opacity: 0 }, ll);
+  S('circle', { cx: CX, cy: CY, r: 104, fill: 'none', stroke: '#FF7A08', 'stroke-width': 3, 'stroke-dasharray': '2 9', 'stroke-linecap': 'round' }, cg);
+  S('circle', { cx: CX, cy: CY + 5, r: 90, fill: NAVY, opacity: .15 }, cg);
+  S('circle', { cx: CX, cy: CY, r: 90, fill: NAVY }, cg);
+  const cl = wrap(DATA.curso, f(800, 24), 140, 3);
+  T(cg, cl, CX, CY - (cl.length * 28) / 2 + 14, { size: 24, weight: 800, fill: '#fff', anchor: 'middle', lh: 28 });
+  T(cg, `${AULAS.length} aulas`, CX, CY + (cl.length * 28) / 2 + 20, { size: 13, weight: 700, fill: '#FFB070', anchor: 'middle', ls: .5 });
+  radial.items.push({ kind: 'o', el: cg, t0: 0, t1: .1 });
+
+  radial.built = true;
+}
+
+function setProg(p) {
+  for (const it of radial.items) {
+    const local = clamp((p - it.t0) / (it.t1 - it.t0), 0, 1);
+    if (it.kind === 'b') it.el.setAttribute('d', ribbon(it.P, it.w0, it.w1, easeOut(local)));
+    else it.el.setAttribute('opacity', easeOut(local).toFixed(3));
+  }
+}
+function grow() {
+  const svg = $('#radial-svg');
+  cancelAnimationFrame(radial.anim);
+  svg.classList.remove('ready');
+  if (reduced) { setProg(1); svg.classList.add('ready'); radial.grown = true; return; }
+  const t0 = performance.now(), dur = 2100;
+  const tick = now => {
+    const p = clamp((now - t0) / dur, 0, 1);
+    setProg(p * 1.02);
+    if (p < 1) radial.anim = requestAnimationFrame(tick);
+    else { setProg(1); svg.classList.add('ready'); radial.grown = true; }
+  };
+  radial.anim = requestAnimationFrame(tick);
+}
+
+/* folhas */
+function buildLeaves(id) {
+  const L = radial.leavesLayer; L.innerHTML = '';
+  if (!id) return null;
+  const ch = radial.chips[id], a = ch.a, c = a.mod.cor, dir = ch.dir;
+  const font = f(600, 13.5), maxT = 140, lh = 17;
+  const items = a.ideias.map(t => { const lines = wrap(t, font, maxT, 3); return { lines, w: Math.max(...lines.map(l => tw(l, font))), h: lines.length * lh + 14 }; });
+  const gap = 10;
+  const total = items.reduce((s, i) => s + i.h, 0) + gap * (items.length - 1);
+  let y = clamp(ch.ay - total / 2, 110, RH - 24 - total);
+  const lx = CX + dir * 728;
+  let minX = Infinity, maxX = -Infinity;
+  const twigs = [];
+  items.forEach((it, k) => {
+    const pw = 10 + 18 + 7 + it.w + 12;
+    const x0 = dir > 0 ? lx : lx - pw;
+    const cy = y + it.h / 2;
+    minX = Math.min(minX, x0); maxX = Math.max(maxX, x0 + pw);
+    const near = dir > 0 ? x0 : x0 + pw;
+    const P = [[ch.outerX + dir * 4, ch.ay], [ch.outerX + dir * 50, ch.ay], [near - dir * 46, cy], [near - dir * 2, cy]];
+    const tp = S('path', { fill: c.fill, opacity: .85 }, L);
+    twigs.push({ el: tp, P });
+    const g = S('g', { class: 'leaf', style: `animation-delay:${reduced ? 0 : 160 + k * 70}ms` }, L);
+    S('rect', { x: x0, y, width: pw, height: it.h, rx: 12, fill: c.tint, stroke: c.mid, 'stroke-width': 1.4 }, g);
+    const ix = dir > 0 ? x0 + 10 : x0 + pw - 28;
+    const leafPath = `M${ix} ${cy + 8}C${ix} ${cy - 2} ${ix + 7} ${cy - 9} ${ix + 18} ${cy - 9}C${ix + 18} ${cy + 1} ${ix + 11} ${cy + 8} ${ix} ${cy + 8}Z`;
+    S('path', { d: leafPath, fill: c.fill }, g);
+    S('path', { d: `M${ix + 1.5} ${cy + 6.5}L${ix + 12} ${cy - 4}`, stroke: '#fff', 'stroke-width': 1.5, 'stroke-linecap': 'round' }, g);
+    const tx = dir > 0 ? x0 + 10 + 18 + 7 : x0 + pw - 10 - 18 - 7;
+    T(g, it.lines, tx, y + 7 + 12.5, { size: 13.5, weight: 600, fill: NAVY, anchor: dir > 0 ? 'start' : 'end', lh });
+    y += it.h + gap;
+  });
+  // brotar
+  const t0 = performance.now(), dur = reduced ? 0 : 420;
+  const tick = now => {
+    const p = dur ? clamp((now - t0) / dur, 0, 1) : 1;
+    twigs.forEach(t => t.el.setAttribute('d', ribbon(t.P, 4.5, 1.6, easeOut(p))));
+    if (p < 1) requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  const top = clamp(ch.ay - total / 2, 110, RH - 24 - total);
+  return { x: Math.min(minX, ch.rx), y: Math.min(top, ch.ry), x2: Math.max(maxX, ch.rx + ch.rw), y2: Math.max(top + total, ch.ry + ch.ch), leafX: minX, leafX2: maxX };
+}
+
+function selectAula(id) {
+  if (!radial.grown) { cancelAnimationFrame(radial.anim); setProg(1); $('#radial-svg').classList.add('ready'); radial.grown = true; }
+  radial.sel = id;
+  const svg = $('#radial-svg');
+  svg.classList.toggle('has-sel', !!id);
+  const a = id ? radial.chips[id].a : null;
+  svg.querySelectorAll('.dimable').forEach(el => {
+    if (!id) { el.classList.remove('dim'); return; }
+    const sameMod = +el.dataset.m === a.mod.idx;
+    const isA = el.dataset.a === id;
+    const keep = el.dataset.a ? isA : sameMod;
+    el.classList.toggle('dim', !keep);
+  });
+  Object.values(radial.chips).forEach(ch => {
+    ch.g.classList.toggle('sel', ch.a.id === id);
+    ch.btn.setAttribute('aria-expanded', String(ch.a.id === id));
+  });
+  const bb = buildLeaves(id);
+  const info = $('#radial-info');
+  if (!id) { info.hidden = true; fitRadial(true); return; }
+  info.hidden = false;
+  $('#ri-k').textContent = `Módulo ${a.mod.idx + 1} · Aula ${a.num} · ${a.ideias.length} ideias-chave`;
+  $('#ri-k').style.color = a.mod.cor.ink;
+  $('#ri-t').textContent = a.titulo;
+  $('#ri-ideas').innerHTML = a.ideias.map(t => `<li>${esc(t)}</li>`).join('');
+  $('#ri-open').setAttribute('aria-label', `Abrir a aula ${a.num}: ${a.titulo}`);
+  focusBox(bb);
+}
+
+/* zoom e arrasto */
+const rStage = () => $('#radial-stage');
+function applyView(anim) {
+  const c = $('#radial-canvas'), v = radial.view;
+  c.style.transition = anim && !reduced ? 'transform .6s cubic-bezier(.2,.8,.2,1)' : 'none';
+  c.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.s})`;
+}
+function fitScale() { const st = rStage(); return Math.min(st.clientWidth / RW, st.clientHeight / RH) * .98; }
+function fitRadial(anim) {
+  const st = rStage(), s = fitScale();
+  radial.view = { s, x: (st.clientWidth - RW * s) / 2, y: (st.clientHeight - RH * s) / 2 };
+  applyView(anim);
+}
+function zoomAt(factor, px, py, anim) {
+  const v = radial.view, st = rStage();
+  if (px == null) { px = st.clientWidth / 2; py = st.clientHeight / 2; }
+  const ns = clamp(v.s * factor, fitScale() * .8, 2.6);
+  v.x = px - (px - v.x) * (ns / v.s); v.y = py - (py - v.y) * (ns / v.s); v.s = ns;
+  applyView(anim);
+}
+function focusBox(bb) {
+  const st = rStage(), W = st.clientWidth, info = $('#radial-info'), H = st.clientHeight - (info.hidden ? 0 : info.offsetHeight + 20);
+  let bx = bb.x, bw = bb.x2 - bb.x;
+  const bh = bb.y2 - bb.y;
+  let s = Math.min(W / (bw + 80), H / (bh + 60), 1.25);
+  if (s < .78) { s = Math.min(.95, W / (bb.leafX2 - bb.leafX + 40), H / (bh + 70)); bx = bb.leafX; bw = bb.leafX2 - bb.leafX; }
+  s = Math.max(s, fitScale());
+  radial.view = { s, x: W / 2 - (bx + bw / 2) * s, y: H / 2 - (bb.y + bh / 2) * s };
+  applyView(true);
+}
+function ensureVisible(ch) {
+  const st = rStage(), v = radial.view;
+  const x1 = ch.rx * v.s + v.x, x2 = (ch.rx + ch.rw) * v.s + v.x, y1 = ch.ry * v.s + v.y, y2 = (ch.ry + ch.ch) * v.s + v.y;
+  if (x1 >= 8 && y1 >= 8 && x2 <= st.clientWidth - 8 && y2 <= st.clientHeight - 8) return;
+  v.x = st.clientWidth / 2 - (ch.rx + ch.rw / 2) * v.s;
+  v.y = st.clientHeight / 2 - (ch.ry + ch.ch / 2) * v.s;
+  applyView(true);
+}
+function initRadialInput() {
+  const st = rStage();
+  const ptrs = new Map();
+  let drag = null, pinch = null, moved = false;
+  const rel = e => { const r = st.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  st.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest('.zoom-ctl, .infobar')) return;
+    ptrs.set(e.pointerId, rel(e));
+    if (ptrs.size === 1) { const p = rel(e); drag = { x: p.x, y: p.y, vx: radial.view.x, vy: radial.view.y }; moved = false; }
+    else if (ptrs.size === 2) {
+      const [a, b] = [...ptrs.values()];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), s: radial.view.s, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, vx: radial.view.x, vy: radial.view.y };
+      moved = true;
+    }
+  });
+  st.addEventListener('pointermove', e => {
+    if (!ptrs.has(e.pointerId)) return;
+    const p = rel(e); ptrs.set(e.pointerId, p);
+    if (pinch && ptrs.size >= 2) {
+      const [a, b] = [...ptrs.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const ns = clamp(pinch.s * d / pinch.d, fitScale() * .8, 2.6);
+      const wx = (pinch.mx - pinch.vx) / pinch.s, wy = (pinch.my - pinch.vy) / pinch.s;
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      radial.view = { s: ns, x: mx - wx * ns, y: my - wy * ns };
+      applyView(false);
+      return;
+    }
+    if (drag) {
+      const dx = p.x - drag.x, dy = p.y - drag.y;
+      if (!moved && Math.hypot(dx, dy) > 6) { moved = true; st.classList.add('dragging'); try { st.setPointerCapture(e.pointerId); } catch (_) {} }
+      if (moved) { radial.view.x = drag.vx + dx; radial.view.y = drag.vy + dy; applyView(false); }
+    }
+  });
+  const end = e => {
+    ptrs.delete(e.pointerId);
+    if (ptrs.size < 2) pinch = null;
+    if (ptrs.size === 1) { const p = [...ptrs.values()][0]; drag = { x: p.x, y: p.y, vx: radial.view.x, vy: radial.view.y }; }
+    if (ptrs.size === 0) { drag = null; st.classList.remove('dragging'); setTimeout(() => { moved = false; }, 0); }
+  };
+  st.addEventListener('pointerup', end);
+  st.addEventListener('pointercancel', end);
+  st.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); } }, true);
+  st.addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const p = rel(e); zoomAt(Math.exp(-e.deltaY * .01), p.x, p.y, false);
+  }, { passive: false });
+  $('#zoom-in').addEventListener('click', () => zoomAt(1.35, null, null, true));
+  $('#zoom-out').addEventListener('click', () => zoomAt(1 / 1.35, null, null, true));
+  $('#zoom-fit').addEventListener('click', () => fitRadial(true));
+  $('#ri-close').addEventListener('click', () => { const id = radial.sel; selectAula(null); if (id) radial.chips[id].btn.focus({ preventScroll: true }); });
+  $('#radial-replay').addEventListener('click', () => { selectAula(null); radial.grown = false; grow(); });
+  $('#radial-download').addEventListener('click', e => {
+    if (!radial.grown) { cancelAnimationFrame(radial.anim); setProg(1); radial.grown = true; $('#radial-svg').classList.add('ready'); }
+    exportPNG($('#radial-svg'), 'mapa-radial-minha-primeira-vaga.png', e.currentTarget);
+  });
+  document.getElementById('radial').addEventListener('keydown', e => {
+    if (e.key === 'Escape' && radial.sel) { const id = radial.sel; selectAula(null); radial.chips[id].btn.focus({ preventScroll: true }); }
+  });
+}
+
+/* ======================================================
+   2. TRILHA
+   ====================================================== */
+const trail = { stations: [], open: null, lastW: 0 };
+
+function renderTrail() {
+  const stage = $('#trail-stage');
+  const W = Math.floor(stage.clientWidth);
+  if (!W) return;
+  trail.lastW = W;
+  const svg = $('#trail-svg'); svg.innerHTML = '';
+  svg.setAttribute('font-family', FONT);
+  const hits = $('#trail-hits'); hits.innerHTML = '';
+  closeCard(false);
+  const desktop = W >= 980;
+  const pts = []; // {x, y, m}
+  const stations = [];
+  const banners = [];
+  let H;
+
+  if (desktop) {
+    const padX = 40, R = 130, rowH = 2 * R, A = 12;
+    const L = padX + R, Rr = W - padX - R, span = Rr - L;
+    const y0 = 206;
+    const mods = DATA.modulos;
+    const wave = (x, i) => (x < L || x > Rr) ? y0 + i * rowH : y0 + i * rowH + (i % 2 ? -A : A) * Math.sin(2 * Math.PI * (x - L) / span);
+    mods.forEach((m, i) => {
+      const dir = i % 2 ? -1 : 1, yi = y0 + i * rowH;
+      const xs = dir > 0 ? (i === 0 ? padX : L) : Rr;
+      const xe = dir > 0 ? Rr : (i === mods.length - 1 ? padX + 30 : L);
+      const n = Math.ceil(Math.abs(xe - xs) / 8);
+      const rowStart = pts.length;
+      for (let k = 0; k <= n; k++) { const x = xs + (xe - xs) * k / n; pts.push({ x, y: wave(x, i), m: i, row: i }); }
+      const rowEnd = pts.length - 1;
+      const cnt = m.aulas.length;
+      m.aulas.forEach((a, j) => {
+        const x = dir > 0 ? L + (j + .5) * span / cnt : Rr - (j + .5) * span / cnt;
+        let best = rowStart, bd = Infinity;
+        for (let k = rowStart; k <= rowEnd; k++) { const d = Math.abs(pts[k].x - x); if (d < bd) { bd = d; best = k; } }
+        stations.push({ a, x, y: wave(x, i), idx: best, lw: Math.min(200, span / cnt - 24) });
+      });
+      banners.push({ m, x: dir > 0 ? L - 60 : Rr + 60, y: yi - (i === 0 ? 96 : 108), anchor: dir > 0 ? 'start' : 'end' });
+      if (i < mods.length - 1) {
+        const ex = dir > 0 ? Rr : L, cy = yi + R;
+        for (let k = 1; k < 28; k++) {
+          const th = -Math.PI / 2 + Math.PI * k / 28;
+          pts.push({ x: ex + dir * R * Math.cos(th), y: cy + R * Math.sin(th), m: i, row: i });
+        }
+      }
+    });
+    const last = stations[stations.length - 1];
+    H = Math.round(y0 + (mods.length - 1) * rowH + 160);
+    trail.finish = { x: padX + 30, y: y0 + (mods.length - 1) * rowH };
+    trail.start = { x: padX, y: y0 };
+    void last;
+  } else {
+    const baseX = 36, amp = 9;
+    const wx = y => baseX + amp * Math.sin(y / 64);
+    let y = 112;
+    const startY = y - 14;
+    const ranges = [];
+    DATA.modulos.forEach((m, mi) => {
+      const top = y;
+      const tl = wrap(m.titulo, f(800, 18), W - 72 - 16, 2);
+      banners.push({ m, x: 72, y: top, lines: tl, mobile: true });
+      y += 42 + (tl.length - 1) * 22 + 20;
+      m.aulas.forEach(a => {
+        const lines = wrap(a.titulo, f(600, 15), W - 72 - 16, 3);
+        const cy = y + 22;
+        const rowH = Math.max(70, 40 + (lines.length - 1) * 19 + 30);
+        stations.push({ a, x: wx(cy), y: cy, lines, top: y, h: rowH });
+        y += rowH;
+      });
+      y += 10;
+      ranges.push({ mi, top, bottom: y });
+    });
+    const endY = y + 10;
+    for (let yy = startY; yy <= endY; yy += 6) {
+      const r = ranges.find(rg => yy < rg.bottom) || ranges[ranges.length - 1];
+      pts.push({ x: wx(yy), y: yy, m: r.mi });
+    }
+    stations.forEach(st => { let best = 0, bd = Infinity; pts.forEach((p, k) => { const d = Math.abs(p.y - st.y); if (d < bd) { bd = d; best = k; } }); st.idx = best; st.x = pts[best].x; });
+    trail.finish = { x: wx(endY), y: endY + 22 };
+    trail.start = { x: wx(startY), y: startY };
+    H = Math.round(endY + 80);
+  }
+
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  $('#trail-stage').style.height = H + 'px';
+
+  S('rect', { width: W, height: H, fill: '#ffffff', rx: 0 }, svg);
+  // cabeçalho (para a imagem baixada)
+  T(svg, DATA.curso, desktop ? 40 : 20, desktop ? 52 : 40, { size: desktop ? 28 : 22, weight: 800, fill: NAVY });
+  T(svg, `Trilha do curso · ${DONE} de ${AULAS.length} aulas feitas`, desktop ? 40 : 20, desktop ? 78 : 64, { size: 14, weight: 600, fill: MUTED });
+
+  // caminho: base, tracejado do que falta e trecho feito
+  pts.forEach((p, i) => { p.gi = i; });
+  const toD = arr => arr.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join('');
+  const groups = [];
+  pts.forEach((p, i) => { const g = groups[groups.length - 1]; if (!g || g.m !== p.m) { const ng = { m: p.m, pts: g ? [g.pts[g.pts.length - 1]] : [] }; ng.pts.push(p); groups.push(ng); } else g.pts.push(p); });
+  const cur = stations.find(s => s.a.num === CURRENT);
+  const cutIdx = cur ? cur.idx : 0;
+  const road = S('g', { fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, svg);
+  groups.forEach(g => S('path', { d: toD(g.pts), stroke: PAL[g.m].mid, 'stroke-width': 16, opacity: .55 }, road));
+  groups.forEach(g => S('path', { d: toD(g.pts), stroke: PAL[g.m].fill, 'stroke-width': 3, 'stroke-dasharray': '1 11', opacity: .9 }, road));
+  // feito
+  groups.forEach(g => {
+    const part = g.pts.filter(p => p.gi <= cutIdx);
+    if (part.length > 1) S('path', { d: toD(part), stroke: PAL[g.m].fill, 'stroke-width': 16 }, road);
+  });
+
+  // início e chegada
+  const s0 = trail.start, fin = trail.finish;
+  S('circle', { cx: s0.x, cy: s0.y, r: 9, fill: '#fff', stroke: NAVY, 'stroke-width': 3 }, svg);
+  T(svg, 'Início', desktop ? s0.x : s0.x + 18, desktop ? s0.y - 18 : s0.y + 5, { size: 12, weight: 800, fill: NAVY, anchor: 'start', ls: .5 });
+  const fg = S('g', null, svg);
+  S('circle', { cx: fin.x, cy: fin.y, r: 24, fill: NAVY }, fg);
+  S('path', { d: `M${fin.x - 10} ${fin.y - 4}h20v12h-20z M${fin.x - 4} ${fin.y - 4}v-4h8v4 M${fin.x - 10} ${fin.y + 1}h20`, fill: 'none', stroke: '#fff', 'stroke-width': 2, 'stroke-linejoin': 'round' }, fg);
+  T(fg, 'Sua primeira vaga', desktop ? fin.x - 26 : fin.x + 34, desktop ? fin.y + 48 : fin.y + 5, { size: 15, weight: 800, fill: NAVY });
+
+  // faixas dos módulos
+  banners.forEach(b => {
+    const c = b.m.cor;
+    if (b.mobile) {
+      const dy = b.y + 16;
+      const dx = pts.find(p => p.y >= dy)?.x ?? 36;
+      S('rect', { x: dx - 9, y: dy - 9, width: 18, height: 18, rx: 4, transform: `rotate(45 ${dx} ${dy})`, fill: c.fill, stroke: '#fff', 'stroke-width': 3 }, svg);
+      T(svg, 'MÓDULO ' + (b.m.idx + 1), b.x, b.y + 16, { size: 11.5, weight: 800, fill: c.ink, ls: 1.2 });
+      T(svg, b.lines, b.x, b.y + 40, { size: 18, weight: 800, fill: NAVY, lh: 22 });
+    } else {
+      const eb = 'MÓDULO ' + (b.m.idx + 1);
+      const ebW = tw(eb, f(800, 11.5)) + 20;
+      const g = S('g', null, svg);
+      const ex = b.anchor === 'start' ? b.x : b.x - ebW;
+      S('rect', { x: ex, y: b.y - 16, width: ebW, height: 24, rx: 12, fill: c.fill }, g);
+      T(g, eb, ex + ebW / 2, b.y + 0.5, { size: 11.5, weight: 800, fill: c.on, anchor: 'middle', ls: 1.2 });
+      const tx = b.anchor === 'start' ? ex + ebW + 10 : ex - 10;
+      T(g, b.m.titulo, tx, b.y + 2, { size: 19, weight: 800, fill: NAVY, anchor: b.anchor });
+    }
+  });
+
+  // estações
+  stations.forEach(st => {
+    const a = st.a, c = a.mod.cor, s = status(a);
+    const g = S('g', null, svg);
+    if (s === 'here') {
+      S('circle', { class: 'halo', cx: st.x, cy: st.y, r: 22, fill: '#FF7A08', 'data-noexport': '' }, g);
+      S('circle', { cx: st.x, cy: st.y, r: 22, fill: '#fff', stroke: '#FF7A08', 'stroke-width': 6 }, g);
+      S('circle', { cx: st.x, cy: st.y, r: 8, fill: c.fill }, g);
+    } else if (s === 'done') {
+      S('circle', { cx: st.x, cy: st.y + 2, r: 19, fill: NAVY, opacity: .15 }, g);
+      S('circle', { cx: st.x, cy: st.y, r: 19, fill: c.fill, stroke: '#fff', 'stroke-width': 3 }, g);
+      S('path', { d: `M${st.x - 7.5} ${st.y + .5}l5 5 10-10.5`, fill: 'none', stroke: c.on, 'stroke-width': 3.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+    } else {
+      S('circle', { cx: st.x, cy: st.y, r: 17, fill: '#fff', stroke: c.fill, 'stroke-width': 3.5 }, g);
+      T(g, String(a.num), st.x, st.y + 4.8, { size: 13.5, weight: 800, fill: c.ink, anchor: 'middle' });
+    }
+    let box;
+    if (desktop) {
+      const lines = wrap(a.titulo, f(600, 14), st.lw, 3);
+      T(g, `AULA ${a.num}`, st.x, st.y + 46, { size: 11.5, weight: 800, fill: c.ink, anchor: 'middle', ls: 1 });
+      T(g, lines, st.x, st.y + 66, { size: 14, weight: 600, fill: NAVY, anchor: 'middle', lh: 18 });
+      const lw = Math.max(...lines.map(l => tw(l, f(600, 14))), 60);
+      const bottom = st.y + 66 + (lines.length - 1) * 18 + 8;
+      if (s === 'done') {
+        const cw = 64;
+        S('rect', { x: st.x - cw / 2, y: st.y - 50, width: cw, height: 22, rx: 11, fill: NAVY }, g);
+        S('path', { d: `M${st.x - 20} ${st.y - 39}l3 3 6-6`, fill: 'none', stroke: '#fff', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+        T(g, 'Feito', st.x + 7, st.y - 34.5, { size: 12, weight: 800, fill: '#fff', anchor: 'middle' });
+      } else if (s === 'here') {
+        const fl = S('g', { class: 'bob' }, g);
+        const cw = 144;
+        S('rect', { x: st.x - cw / 2, y: st.y - 70, width: cw, height: 30, rx: 15, fill: '#FF7A08' }, fl);
+        S('path', { d: `M${st.x - 7} ${st.y - 41}L${st.x} ${st.y - 32}L${st.x + 7} ${st.y - 41}Z`, fill: '#FF7A08' }, fl);
+        S('path', { d: `M${st.x - 58} ${st.y - 58}a5 5 0 1 1 10 0c0 4-5 8-5 8s-5-4-5-8z`, fill: NAVY }, fl);
+        S('circle', { cx: st.x - 53, cy: st.y - 58, r: 1.8, fill: '#FF7A08' }, fl);
+        T(fl, 'Você está aqui', st.x + 9, st.y - 50.5, { size: 13, weight: 800, fill: NAVY, anchor: 'middle' });
+      }
+      const top = s === 'here' ? st.y - 72 : s === 'done' ? st.y - 52 : st.y - 24;
+      const bw = Math.max(lw + 20, 56);
+      box = { x: st.x - bw / 2, y: top, w: bw, h: bottom - top + 6 };
+      st.labelBottom = bottom;
+    } else {
+      const ebT = `AULA ${a.num}`;
+      T(g, ebT, 72, st.top + 18, { size: 11.5, weight: 800, fill: c.ink, ls: 1 });
+      const ebW = tw(ebT, f(800, 11.5)) + 11.5 * .08 * ebT.length + 10;
+      if (s !== 'todo') {
+        const label = s === 'done' ? 'Feito' : 'Você está aqui';
+        const cw = tw(label, f(800, 12)) + (s === 'done' ? 30 : 20);
+        S('rect', { x: 72 + ebW, y: st.top + 4, width: cw, height: 20, rx: 10, fill: s === 'done' ? NAVY : '#FF7A08' }, g);
+        if (s === 'done') S('path', { d: `M${72 + ebW + 9} ${st.top + 14}l3 3 6-6`, fill: 'none', stroke: '#fff', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
+        T(g, label, 72 + ebW + (s === 'done' ? 22 : 10), st.top + 18.5, { size: 12, weight: 800, fill: s === 'done' ? '#fff' : NAVY });
+      }
+      T(g, st.lines, 72, st.top + 40, { size: 15, weight: 600, fill: NAVY, lh: 19 });
+      box = { x: 8, y: st.top - 4, w: W - 16, h: st.h - 2 };
+      st.labelBottom = st.top + 40 + (st.lines.length - 1) * 19 + 8;
+    }
+    // botão
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'station-hit';
+    Object.assign(b.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
+    b.setAttribute('aria-expanded', 'false');
+    b.setAttribute('aria-controls', 'trail-card');
+    b.innerHTML = `<span class="sr">Aula ${a.num}: ${esc(a.titulo)}. ${STATUS_TXT[s]}. Ver ideias-chave</span>`;
+    b.addEventListener('click', e => { e.stopPropagation(); trail.open === a.id ? closeCard(true) : openCard(st, b, desktop, W, H); });
+    hits.appendChild(b);
+    st.btn = b;
+  });
+  trail.stations = stations;
+}
+
+function openCard(st, btn, desktop, W, H) {
+  closeCard(false);
+  const a = st.a, c = a.mod.cor, s = status(a);
+  const card = $('#trail-card');
+  $('#tc-band').style.background = c.fill;
+  $('#tc-k').textContent = `Módulo ${a.mod.idx + 1} · Aula ${a.num}`;
+  $('#tc-k').style.color = c.ink;
+  $('#tc-title').textContent = a.titulo;
+  const sc = $('#tc-status');
+  sc.className = 'status-chip ' + s;
+  sc.textContent = STATUS_TXT[s];
+  $('#tc-ideas').innerHTML = a.ideias.map(t => `<li>${svgIcon('leaf', c.fill)}<span>${esc(t)}</span></li>`).join('');
+  $('#tc-open').setAttribute('aria-label', `Abrir a aula ${a.num}: ${a.titulo}`);
+  card.hidden = false;
+  const cw = card.offsetWidth, chh = card.offsetHeight;
+  let left, top;
+  if (desktop) {
+    left = clamp(st.x - cw / 2, 12, W - cw - 12);
+    top = st.labelBottom + 10;
+    if (top + chh > H - 8) top = Math.max(8, st.y - 80 - chh);
+  } else {
+    left = 12;
+    top = st.labelBottom + 4;
+    if (top + chh > H - 8) top = Math.max(8, st.top - chh - 4);
+  }
+  card.style.left = left + 'px'; card.style.top = top + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  trail.open = a.id; trail.openBtn = btn;
+  $('#tc-title').focus({ preventScroll: true });
+  const r = card.getBoundingClientRect();
+  if (r.bottom > innerHeight || r.top < 96) card.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+}
+function closeCard(returnFocus) {
+  const card = $('#trail-card');
+  if (card.hidden) return;
+  card.hidden = true;
+  if (trail.openBtn) { trail.openBtn.setAttribute('aria-expanded', 'false'); if (returnFocus) trail.openBtn.focus({ preventScroll: true }); }
+  trail.open = null;
+}
+function initTrail() {
+  $('#tc-close').addEventListener('click', () => closeCard(true));
+  $('#trail-card').addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', e => { if (!e.target.closest('#trail-card')) closeCard(false); });
+  document.getElementById('trilha').addEventListener('keydown', e => { if (e.key === 'Escape') closeCard(true); });
+  $('#trail-download').addEventListener('click', e => { e.stopPropagation(); exportPNG($('#trail-svg'), 'trilha-minha-primeira-vaga.png', e.currentTarget); });
+}
+
+/* ======================================================
+   3. PAINEL DE CARTÕES
+   ====================================================== */
+function buildCards() {
+  $('#cards-title').textContent = DATA.curso;
+  $('#cards-meta').textContent = `${DATA.modulos.length} módulos · ${AULAS.length} aulas · ${TOTAL_IDEIAS} ideias-chave`;
+  const chev = '<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  const arrow = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>';
+  $('#cards').innerHTML = DATA.modulos.map(m => {
+    const c = m.cor;
+    const nIdeias = m.aulas.reduce((s, a) => s + a.ideias.length, 0);
+    return `<article class="mcard" style="--fill:${c.fill};--on:${c.on};--ink:${c.ink};--tint:${c.tint};--mid:${c.mid}" aria-labelledby="mc-${m.idx}">
+      <header class="band"><span class="num" aria-hidden="true">${String(m.idx + 1).padStart(2, '0')}</span>
+        <div><p class="eyebrow">Módulo ${m.idx + 1}</p><h3 id="mc-${m.idx}">${esc(m.titulo)}</h3><p class="meta">${m.aulas.length} aulas · ${nIdeias} ideias</p></div></header>
+      <ol class="lessons">${m.aulas.map(a => `
+        <li class="lesson">
+          <h4><button class="lesson-btn" type="button" aria-expanded="true" aria-controls="tg-${a.id}"><span class="n" aria-hidden="true">${a.num}</span><span class="t"><span class="sr">Aula ${a.num}: </span>${esc(a.titulo)}</span>${chev}</button></h4>
+          <ul class="tags" id="tg-${a.id}" aria-label="Ideias-chave">${a.ideias.map(t => `<li>${esc(t)}</li>`).join('')}</ul>
+          <a class="open-link" href="#" aria-label="Abrir a aula ${a.num}: ${esc(a.titulo)}">Abrir a aula ${arrow}</a>
+        </li>`).join('')}</ol>
+    </article>`;
+  }).join('');
+  $('#cards').addEventListener('click', e => {
+    const b = e.target.closest('.lesson-btn'); if (!b) return;
+    const open = b.getAttribute('aria-expanded') === 'true';
+    b.setAttribute('aria-expanded', String(!open));
+    document.getElementById(b.getAttribute('aria-controls')).hidden = open;
+  });
+  const tg = $('#cards-toggle');
+  tg.addEventListener('click', () => {
+    const collapse = tg.getAttribute('aria-pressed') !== 'true';
+    tg.setAttribute('aria-pressed', String(collapse));
+    tg.querySelector('span').textContent = collapse ? 'Mostrar ideias' : 'Recolher ideias';
+    document.querySelectorAll('.lesson-btn').forEach(b => { b.setAttribute('aria-expanded', String(!collapse)); document.getElementById(b.getAttribute('aria-controls')).hidden = collapse; });
+  });
+  $('#cards-print').addEventListener('click', () => window.print());
+  $('#cards-download').addEventListener('click', e => exportPNG(buildCardsSVG(), 'painel-minha-primeira-vaga.png', e.currentTarget));
+}
+
+// versão em SVG do painel, só para a imagem baixada
+function buildCardsSVG() {
+  const W = 1600, pad = 48, gap = 24, cols = Math.min(4, DATA.modulos.length);
+  const colW = (W - pad * 2 - gap * (cols - 1)) / cols;
+  const svg = S('svg', { xmlns: NS, 'font-family': FONT });
+  const defs = S('defs', null, svg);
+  const body = S('g', null, svg);
+  const tagFont = f(600, 13), titleFont = f(700, 15.5), cardTitle = f(800, 22);
+  let maxH = 0;
+  DATA.modulos.forEach((m, i) => {
+    const c = m.cor, x = pad + (i % cols) * (colW + gap), y0 = 176;
+    const g = S('g', null, body);
+    const tl = wrap(m.titulo, cardTitle, colW - 40 - 64, 3);
+    const bandH = 22 + 14 + 8 + tl.length * 26 + 24 + 4;
+    const parts = [];
+    let y = y0 + bandH + 14;
+    m.aulas.forEach(a => {
+      const bx = x + 14, bw = colW - 28;
+      const lines = wrap(a.titulo, titleFont, bw - 28 - 44, 3);
+      const th = Math.max(30, lines.length * 20 + 6);
+      // etiquetas
+      const avail = bw - 28;
+      let cx = 0, cy = 0, rowH = 0;
+      const chips = a.ideias.map(t => {
+        let cl = [t]; let w = tw(t, tagFont) + 20;
+        if (w > avail) { cl = wrap(t, tagFont, avail - 20, 3); w = Math.max(...cl.map(l => tw(l, tagFont))) + 20; }
+        const h = cl.length * 17 + 10;
+        if (cx > 0 && cx + w > avail) { cx = 0; cy += rowH + 6; rowH = 0; }
+        const r = { cl, x: cx, y: cy, w, h };
+        cx += w + 6; rowH = Math.max(rowH, h);
+        return r;
+      });
+      const tagsH = cy + rowH;
+      const bh = 14 + th + 10 + tagsH + 14;
+      parts.push({ a, bx, bw, by: y, bh, lines, th, chips });
+      y += bh + 10;
+    });
+    const cardH = y - y0 + 4;
+    maxH = Math.max(maxH, cardH);
+    S('rect', { x, y: y0 + 4, width: colW, height: cardH, rx: 22, fill: NAVY, opacity: .07 }, g);
+    S('rect', { x, y: y0, width: colW, height: cardH, rx: 22, fill: c.tint, stroke: c.mid, 'stroke-width': 1.2 }, g);
+    const r = 22;
+    const bandD = `M${x} ${y0 + bandH}V${y0 + r}a${r} ${r} 0 0 1 ${r} -${r}H${x + colW - r}a${r} ${r} 0 0 1 ${r} ${r}V${y0 + bandH}Z`;
+    S('path', { d: bandD, fill: c.fill }, g);
+    const cp = S('clipPath', { id: 'cb' + i }, defs);
+    S('path', { d: bandD }, cp);
+    S('circle', { cx: x + colW - 10, cy: y0 + 10, r: 62, fill: 'none', stroke: c.on, 'stroke-width': 18, opacity: .12, 'clip-path': `url(#cb${i})` }, g);
+    T(g, String(m.idx + 1).padStart(2, '0'), x + 20, y0 + 22 + 34, { size: 44, weight: 800, fill: c.on, ls: -1.5 });
+    T(g, 'MÓDULO ' + (m.idx + 1), x + 20 + 64, y0 + 22 + 12, { size: 11.5, weight: 800, fill: c.on, ls: 1.2 });
+    T(g, tl, x + 20 + 64, y0 + 22 + 14 + 8 + 20, { size: 22, weight: 800, fill: c.on, lh: 26 });
+    T(g, `${m.aulas.length} aulas · ${m.aulas.reduce((s, a) => s + a.ideias.length, 0)} ideias`, x + 20 + 64, y0 + 22 + 14 + 8 + tl.length * 26 + 14, { size: 13, weight: 600, fill: c.on });
+    parts.forEach(p => {
+      S('rect', { x: p.bx, y: p.by + 2, width: p.bw, height: p.bh, rx: 16, fill: NAVY, opacity: .06 }, g);
+      S('rect', { x: p.bx, y: p.by, width: p.bw, height: p.bh, rx: 16, fill: '#fff' }, g);
+      S('rect', { x: p.bx, y: p.by + 10, width: 4, height: p.bh - 20, rx: 2, fill: c.fill }, g);
+      S('circle', { cx: p.bx + 14 + 14, cy: p.by + 14 + 14, r: 14, fill: c.fill }, g);
+      T(g, String(p.a.num), p.bx + 28, p.by + 28 + 4.6, { size: 13, weight: 800, fill: c.on, anchor: 'middle' });
+      T(g, p.lines, p.bx + 14 + 28 + 12, p.by + 14 + 18, { size: 15.5, weight: 700, fill: NAVY, lh: 20 });
+      const ty = p.by + 14 + p.th + 10;
+      p.chips.forEach(ch => {
+        S('rect', { x: p.bx + 14 + ch.x, y: ty + ch.y, width: ch.w, height: ch.h, rx: 9, fill: c.tint, stroke: c.mid, 'stroke-width': 1 }, g);
+        T(g, ch.cl, p.bx + 14 + ch.x + 10, ty + ch.y + 5 + 12.5, { size: 13, weight: 600, fill: c.ink, lh: 17 });
+      });
+    });
+  });
+  const H = Math.ceil(176 + maxH + 70);
+  svg.setAttribute('width', W); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const bg = S('rect', { width: W, height: H, fill: '#F4F7FA' });
+  svg.insertBefore(bg, svg.firstChild);
+  S('rect', { x: pad, y: 44, width: 44, height: 6, rx: 3, fill: '#FF7A08' }, svg);
+  T(svg, 'MAPA MENTAL DO CURSO', pad, 80, { size: 13, weight: 800, fill: '#A84C00', ls: 1.6 });
+  T(svg, DATA.curso, pad, 124, { size: 40, weight: 800, fill: NAVY, ls: -.8 });
+  T(svg, `${DATA.modulos.length} módulos · ${AULAS.length} aulas · ${TOTAL_IDEIAS} ideias-chave`, W - pad, 124, { size: 16, weight: 600, fill: MUTED, anchor: 'end' });
+  T(svg, 'DNA Work', pad, H - 30, { size: 13, weight: 800, fill: MUTED, ls: .5 });
+  return svg;
+}
+
+/* ======================================================
+   abas e inicialização
+   ====================================================== */
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const IDS = tabs.map(t => t.dataset.target);
+let current = null;
+function showPanel(id, focusTab) {
+  if (!IDS.includes(id)) id = IDS[0];
+  tabs.forEach(t => {
+    const on = t.dataset.target === id;
+    t.setAttribute('aria-selected', String(on));
+    t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.dataset.target).hidden = !on;
+    if (on && focusTab) t.focus();
+  });
+  if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+  current = id;
+  if (id === 'radial') {
+    if (!radial.built) buildRadial();
+    fitRadial(false);
+    if (!radial.grown) grow();
+  } else if (id === 'trilha') {
+    renderTrail();
+  }
+}
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => showPanel(t.dataset.target));
+  t.addEventListener('keydown', e => {
+    let j = null;
+    if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+    else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+    else if (e.key === 'Home') j = 0;
+    else if (e.key === 'End') j = tabs.length - 1;
+    if (j != null) { e.preventDefault(); showPanel(tabs[j].dataset.target, true); }
+  });
+});
+window.addEventListener('hashchange', () => showPanel(location.hash.slice(1)));
+let rt;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => {
+    if (current === 'radial') { radial.sel ? null : fitRadial(false); }
+    if (current === 'trilha' && Math.floor($('#trail-stage').clientWidth) !== trail.lastW) renderTrail();
+  }, 120);
+});
+document.querySelectorAll('a[href="#"]').forEach(a => a.addEventListener('click', e => e.preventDefault()));
+document.addEventListener('click', e => { const a = e.target.closest('a[href="#"]'); if (a) e.preventDefault(); });
+
+initRadialInput();
+initTrail();
+buildCards();
+showPanel(location.hash.slice(1) || 'radial');
+})();
+</script>
+</body>
+</html>

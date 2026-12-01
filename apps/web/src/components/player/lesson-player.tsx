@@ -38,6 +38,7 @@ import { ScaffoldComposer, type ComposedSentence } from './scaffold-composer';
 import { saveButtonState } from './compose-state';
 import { closingNodeId as closingNodeIdOf, isLastLessonOfCourse } from './immersive/scene-flow';
 import { TaskEnrollmentContext, TaskView } from './task-view-classic';
+import { VideoReactionsProvider } from './video-reactions';
 
 /* ------------------------------------------------------------------------ */
 /* Player                                                                    */
@@ -114,6 +115,7 @@ function ClassicPlayer({ lesson, driver, courseTitle, exitHref, player, platform
 
   return (
     <TaskEnrollmentContext.Provider value={platform?.enrollmentId}>
+    <VideoReactionsProvider enrollmentId={platform?.enrollmentId} lessonId={lesson.id}>
     <div className={cn('mx-auto space-y-6', hasVideo ? 'max-w-3xl' : 'max-w-2xl')}>
       <PlayerHeader
         courseTitle={courseTitle}
@@ -192,6 +194,7 @@ function ClassicPlayer({ lesson, driver, courseTitle, exitHref, player, platform
         </NodeFrame>
       )}
     </div>
+    </VideoReactionsProvider>
     </TaskEnrollmentContext.Provider>
   );
 }

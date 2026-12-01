@@ -4,6 +4,8 @@
  * - POST /v1/text-to-speech/{voice_id}?output_format=mp3_44100_128 -> bytes de áudio
  * - custo: 1 crédito por caractere; header `character-cost`; GET /v1/user/subscription
  * - modelos: eleven_multilingual_v2 (padrão, 10k chars), eleven_flash_v2_5 (40k), eleven_v3 (5k)
+ * - diálogo com tempos (podcast em vídeo, docs 2026-11-22): POST /v1/text-to-dialogue/with-timestamps -> JSON
+ *   `{ audio_base64, voice_segments, alignment?, normalized_alignment? }` (interpretado em `podcast-video.ts`)
  */
 export const ELEVENLABS_ADAPTER_VERSION = 'elevenlabs-v1.2';
 // synthesizeWithTimestamps é aditivo: a versão do adapter (e o hash de cena do fluxo simples) não muda
@@ -163,7 +165,54 @@ export class ElevenLabsAdapter {
     return { raw, characterCost: cost ? Number(cost) : undefined, requestId: res.headers.get('request-id') ?? undefined, modelId };
   }
 
-  async listVoices(params: { search?: string; language?: string; pageSize?: number; nextPageToken?: string } = {}) {
+  /**
+   * Diálogo de várias vozes num áudio só (podcast do curso; documentação consultada em 2026-11-22 e piloto de
+   * escuta): POST /v1/text-to-dialogue?output_format=mp3_44100_128 com `{ inputs: [{ text, voice_id }], model_id,
+   * language_code }` -> bytes MP3. Até 2.000 caracteres por pedido (somando as entradas). Custo no cabeçalho
+   * `character-cost` (0,4 crédito por caractere no piloto). Erro depois do 200 NUNCA é repetível.
+   * O modelo `eleven_v3_conversational` é recusado aqui (400, sem cobrança); use `eleven_v4` ou `eleven_v3`.
+   */
+  async textToDialogue(input: { inputs: Array<{ text: string; voice_id: string }>; modelId: string; languageCode?: string; outputFormat?: string }) {
+    const total = input.inputs.reduce((n, i) => n + i.text.length, 0);
+    if (!input.inputs.length) throw new ElevenLabsError(400, 'ElevenLabs: diálogo sem falas', { retryable: false });
+    if (total > 2000) throw new ElevenLabsError(400, `ElevenLabs: diálogo com ${total} caracteres; o limite por pedido é 2000`, { retryable: false });
+    const q = new URLSearchParams({ output_format: input.outputFormat ?? 'mp3_44100_128' });
+    const res = await timedFetch(this.fetchImpl, `${this.baseUrl}/v1/text-to-dialogue?${q}`, {
+      method: 'POST',
+      headers: this.headers({ 'content-type': 'application/json', accept: 'audio/mpeg' }),
+      body: JSON.stringify({ inputs: input.inputs.map((i) => ({ text: i.text, voice_id: i.voice_id })), model_id: input.modelId, language_code: input.languageCode ?? 'pt' }),
+    }, 240_000);
+    if (!res.ok) throw new ElevenLabsError(res.status, `ElevenLabs respondeu ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+    const bytes = await readPaidBody(res);
+    if (bytes.byteLength === 0) throw new ElevenLabsError(200, 'ElevenLabs: diálogo 200 sem áudio', { retryable: false });
+    const cost = res.headers.get('character-cost');
+    return { bytes, mime: 'audio/mpeg' as const, characterCost: cost ? Number(cost) : undefined, requestId: res.headers.get('request-id') ?? undefined, chars: total };
+  }
+
+  /**
+   * Diálogo de várias vozes COM o tempo de cada trecho (podcast em vídeo; documentação consultada em 2026-11-22):
+   * POST /v1/text-to-dialogue/with-timestamps?output_format=mp3_44100_128, mesmo corpo de `textToDialogue`, resposta
+   * JSON `{ audio_base64, voice_segments[], alignment?, normalized_alignment? }`. Mesmos limites, tempo máximo e
+   * tratamento de erro de `textToDialogue`, mas devolve o corpo BRUTO (sem interpretar): quem paga grava o corpo no
+   * storage antes de interpretar (`parseDialogueTimestampsResponse`), então um erro de leitura nunca leva a pagar de novo.
+   */
+  async textToDialogueWithTimestampsRaw(input: { inputs: Array<{ text: string; voice_id: string }>; modelId: string; languageCode?: string; outputFormat?: string }): Promise<{ raw: Uint8Array; characterCost?: number; requestId?: string; chars: number }> {
+    const total = input.inputs.reduce((n, i) => n + i.text.length, 0);
+    if (!input.inputs.length) throw new ElevenLabsError(400, 'ElevenLabs: diálogo sem falas', { retryable: false });
+    if (total > 2000) throw new ElevenLabsError(400, `ElevenLabs: diálogo com ${total} caracteres; o limite por pedido é 2000`, { retryable: false });
+    const q = new URLSearchParams({ output_format: input.outputFormat ?? 'mp3_44100_128' });
+    const res = await timedFetch(this.fetchImpl, `${this.baseUrl}/v1/text-to-dialogue/with-timestamps?${q}`, {
+      method: 'POST',
+      headers: this.headers({ 'content-type': 'application/json', accept: 'application/json' }),
+      body: JSON.stringify({ inputs: input.inputs.map((i) => ({ text: i.text, voice_id: i.voice_id })), model_id: input.modelId, language_code: input.languageCode ?? 'pt' }),
+    }, 240_000);
+    if (!res.ok) throw new ElevenLabsError(res.status, `ElevenLabs respondeu ${res.status}: ${(await res.text().catch(() => '')).slice(0, 300)}`);
+    const raw = await readPaidBody(res);
+    const cost = res.headers.get('character-cost');
+    return { raw, characterCost: cost ? Number(cost) : undefined, requestId: res.headers.get('request-id') ?? undefined, chars: total };
+  }
+
+  async listVoices(params:{ search?: string; language?: string; pageSize?: number; nextPageToken?: string } = {}) {
     const q = new URLSearchParams();
     if (params.search) q.set('search', params.search);
     if (params.language) q.set('language', params.language);
@@ -195,6 +244,52 @@ export class ElevenLabsAdapter {
     if (!add.ok) throw new ElevenLabsError(add.status, `ElevenLabs não adicionou a voz (${add.status})`);
     const j: any = await add.json().catch(() => ({}));
     return { voiceId: typeof j?.voice_id === 'string' ? j.voice_id : input.voiceId, added: true };
+  }
+
+  /**
+   * Clonagem instantânea de voz (documentação consultada em 2026-11-22,
+   * https://elevenlabs.io/docs/api-reference/voices/ivc/create): POST /v1/voices/add, multipart com `name`,
+   * `files` (um ou mais arquivos, todos no mesmo pedido), `remove_background_noise?`, `description?`, `labels?`
+   * (JSON com language/accent/gender/age). A recomendação é de 1 a 2 minutos de áudio somados, no mesmo tom.
+   * Resposta `{ voice_id, requires_verification }`. NÃO há chave de idempotência: quem chama procura antes uma voz
+   * com o mesmo nome (`findVoiceIdByName`) para não clonar duas vezes. Só chame com a autorização da pessoa registrada.
+   * NOT FOUND IN DOCS: formatos e duração aceitos, plano exigido e custo (a voz ocupa uma vaga da conta).
+   */
+  async cloneVoice(input: { name: string; files: Array<{ bytes: Uint8Array; mime: string; filename: string }>; description?: string; labels?: Record<string, string>; removeBackgroundNoise?: boolean }): Promise<{ voiceId: string; requiresVerification: boolean }> {
+    const name = input.name.trim().slice(0, 100);
+    if (!name) throw new ElevenLabsError(400, 'ElevenLabs: a voz precisa de um nome', { retryable: false });
+    if (!input.files?.length) throw new ElevenLabsError(400, 'ElevenLabs: envie ao menos uma amostra de voz', { retryable: false });
+    if (input.files.some((f) => !f.bytes.byteLength)) throw new ElevenLabsError(400, 'ElevenLabs: amostra de voz vazia', { retryable: false });
+    const form = new FormData();
+    form.set('name', name);
+    for (const f of input.files) form.append('files', new Blob([Buffer.from(f.bytes)], { type: f.mime }), f.filename);
+    form.set('remove_background_noise', input.removeBackgroundNoise ? 'true' : 'false');
+    if (input.description) form.set('description', input.description.slice(0, 500));
+    if (input.labels && Object.keys(input.labels).length) form.set('labels', JSON.stringify(input.labels));
+    const res = await timedFetch(this.fetchImpl, `${this.baseUrl}/v1/voices/add`, { method: 'POST', headers: this.headers({ accept: 'application/json' }), body: form }, ELEVENLABS_TTS_TIMEOUT_MS);
+    if (!res.ok) throw new ElevenLabsError(res.status, `ElevenLabs não clonou a voz (${res.status}): ${(await res.text().catch(() => '')).slice(0, 300)}`);
+    // depois de um 200 a voz JÁ existe na conta: não repetir (repetir criaria outra voz)
+    const j: any = await res.json().catch(() => null);
+    if (typeof j?.voice_id !== 'string' || !j.voice_id) throw new ElevenLabsError(200, 'ElevenLabs: resposta 200 sem voice_id; confira as vozes da conta antes de tentar de novo', { retryable: false });
+    return { voiceId: j.voice_id, requiresVerification: j.requires_verification === true };
+  }
+
+  /** Voz da conta cujo nome é exatamente `name` (a clonagem não tem idempotência; isto evita clonar duas vezes). */
+  async findVoiceIdByName(name: string): Promise<string | null> {
+    const wanted = name.trim();
+    const r = await this.listVoices({ search: wanted, pageSize: 100 });
+    return r.voices.find((v: { id: string; name: string }) => v.name === wanted)?.id ?? null;
+  }
+
+  /** DELETE /v1/voices/{voice_id} → `{ status: "ok" }`. Voz que já não existe conta como apagada. */
+  async deleteVoice(voiceId: string): Promise<void> {
+    if (!voiceId) throw new ElevenLabsError(400, 'ElevenLabs: informe a voz a apagar', { retryable: false });
+    const res = await timedFetch(this.fetchImpl, `${this.baseUrl}/v1/voices/${encodeURIComponent(voiceId)}`, { method: 'DELETE', headers: this.headers({ accept: 'application/json' }) }, ELEVENLABS_JSON_TIMEOUT_MS);
+    if (res.ok) return;
+    const body = (await res.text().catch(() => '')).slice(0, 300);
+    // já não existe na conta (404, ou 400 com `voice_does_not_exist`): nada sobrou lá
+    if (res.status === 404 || /voice_(does_not_exist|not_found)/i.test(body)) return;
+    throw new ElevenLabsError(res.status, `ElevenLabs não apagou a voz (${res.status}): ${body}`);
   }
 
   async getSubscription() {

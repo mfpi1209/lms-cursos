@@ -1,5 +1,5 @@
 import { and, desc, eq } from 'drizzle-orm';
-import { CourseDocumentSchema, emptyCourseDocument, migrateCourseDocument, parseReactionTarget, withReactionMedia, type CourseDocument, type MediaRef } from '@lms/course-schema';
+import { CourseDocumentSchema, emptyCourseDocument, migrateCourseDocument, parseReactionTarget, podcastOf, withPodcastApproval, withReactionMedia, type CourseDocument, type MediaRef, type PodcastAudio } from '@lms/course-schema';
 import type { Database, DbOrTx } from '../client';
 import { newId } from '../ids';
 import { DomainError } from '../errors';
@@ -190,6 +190,45 @@ export async function setNodeMedia(
     }
   }
   throw new DomainError('CONFLICT', 'Não foi possível anexar a mídia: rascunho em edição intensa');
+}
+
+/**
+ * Áudio do podcast gravado pelo worker: grava `extras.podcast.audio` no rascunho (nova revisão, origem `media`),
+ * com novas tentativas em conflito de revisão (o autor pode estar editando). O áudio guarda a impressão do roteiro
+ * de onde saiu: se o roteiro mudou durante a gravação, ele já entra como desatualizado.
+ */
+export async function setPodcastAudio(db: Database, input: { courseId: string; audio: PodcastAudio; userId: string; note?: string }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const draft = await getDraft(db, input.courseId);
+    if (!draft) throw new DomainError('NOT_FOUND', 'Rascunho não encontrado');
+    const doc = structuredClone(draft.document);
+    const current = podcastOf(doc);
+    doc.extras = { ...(doc.extras ?? {}), podcast: { ...(current ?? { options: { enabled: true, length: 'curto' } }), audio: input.audio } };
+    try {
+      return await saveDraft(db, { courseId: input.courseId, document: doc, expectedRevision: draft.revision, userId: input.userId, origin: 'media', note: input.note ?? `Áudio do podcast (${input.audio.jobId})` });
+    } catch (e) {
+      if (e instanceof DomainError && e.code === 'CONFLICT' && attempt < 4) continue;
+      throw e;
+    }
+  }
+  throw new DomainError('CONFLICT', 'Não foi possível guardar o áudio do podcast: rascunho em edição intensa');
+}
+
+/**
+ * "Aprovar roteiro": grava a aprovação (impressão das falas atuais, quem e quando) no rascunho. Só o servidor
+ * grava a aprovação; o autosave do navegador a preserva (`keepServerPodcastFields`).
+ */
+export async function approvePodcastScript(db: DbOrTx, input: { courseId: string; expectedRevision: number; userId: string; userName?: string }) {
+  const draft = await getDraft(db, input.courseId);
+  if (!draft) throw new DomainError('NOT_FOUND', 'Rascunho não encontrado');
+  if (draft.revision !== input.expectedRevision) throw new DomainError('CONFLICT', 'O rascunho mudou; recarregue antes de aprovar', { currentRevision: draft.revision });
+  const script = podcastOf(draft.document)?.script;
+  if (!script?.lines.length) throw new DomainError('VALIDATION', 'O podcast ainda não tem roteiro para aprovar');
+  const empty = script.lines.filter((l) => !l.texto.trim()).length;
+  if (empty) throw new DomainError('VALIDATION', `${empty === 1 ? 'Uma fala está vazia' : `${empty} falas estão vazias`}: escreva ou remova antes de aprovar`);
+  const next = withPodcastApproval(draft.document, { userId: input.userId, name: input.userName });
+  const saved = await saveDraft(db, { courseId: input.courseId, document: next, expectedRevision: draft.revision, userId: input.userId, origin: 'manual', note: 'Roteiro do podcast aprovado' });
+  return { ...saved, approval: podcastOf(next)!.script!.approval! };
 }
 
 /** Nome da trilha da vitrine: espaços normalizados, até 60 caracteres; vazio = sem trilha. */

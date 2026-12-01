@@ -2,6 +2,8 @@ import { SAFE_GESTURES, gestureKey, nextChipsCamera, zoneTalkCamera, type Cinema
 import type { StructuredRequest } from './adapter';
 import { CARD_MAX_WORDS, CARD_MIN_WORDS, CINEMATIC_MAX_WORDS, CINEMATIC_MIN_WORDS, MAX_SHOT_WORDS, MIN_SHOT_WORDS } from './capabilities';
 import { FakeLlmAdapter } from './fake';
+import { templateMindMap } from './mind-map';
+import { templatePodcastCheck, templatePodcastScript } from './podcast-script';
 import { splitSentences } from './sentences';
 import { LessonScriptSchema, type DirectionShotProposal, type LessonScene, type LessonScript, type OutlineProposal, type SceneDirectionProposal, type SceneVariations } from './schemas';
 import { CAPPED_REVISION_FOCUS, VOICE_REVISION_FOCUS } from './schemas';
@@ -613,5 +615,10 @@ export function createTemplateFakeAdapter(): FakeLlmAdapter {
     scene_variations_repair: templateVariations,
     scene_direction: templateDirection,
     scene_direction_repair: templateDirection,
+    mind_map: templateMindMap,
+    mind_map_repair: templateMindMap,
+    podcast_script: templatePodcastScript,
+    podcast_script_repair: templatePodcastScript,
+    podcast_script_check: templatePodcastCheck,
   });
 }

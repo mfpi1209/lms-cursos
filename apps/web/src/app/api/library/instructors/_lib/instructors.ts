@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import type { DbOrTx } from '@lms/db';
 import { getMediaConfig } from '@/server/media';
 import { studioAsset } from '@/server/new-instructor';
+import { portraitSaver } from '@/server/presenter-portraits';
 import { lookRateLimiter, looksError, referenceImageFromAsset, type LooksProvider } from '../../../media/looks/_lib/looks';
 
 /** Pasta privada (_lib): não é rota. Dependências do passo de geração do instrutor novo. */
@@ -18,6 +19,8 @@ export function instructorDeps(db: DbOrTx, workspaceId: string, provider: Exclud
       if (!slot.ok) throw new RateLimited(slot.retryAfterSeconds);
     },
     elevenLabsKey: getMediaConfig().elevenLabsApiKey ?? null,
+    // retratos das câmeras guardados na plataforma ao terminar (nunca o link do HeyGen)
+    savePortrait: portraitSaver(db),
   };
 }
 

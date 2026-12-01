@@ -61,6 +61,7 @@ import { LegalLinks } from '@/components/legal/legal-links';
 import { NOTE_PRIVACY_HINT } from '../privacy-hint';
 import { useTaskDraft, useTaskRecord, type TaskRecordView } from '../task-delivery';
 import { TaskCriteriaList, TaskDeliveryFields, TaskStatusCard } from '../task-delivery-view';
+import { VideoReactionButtons, VideoReactionsProvider } from '../video-reactions';
 
 /**
  * Player da plataforma: cabeçalho com a marca, palco escuro com o vídeo (ou a
@@ -200,6 +201,7 @@ export function ImmersivePlayer({
 
   return (
     <ImmersiveFullscreenProvider value={fullscreen}>
+    <VideoReactionsProvider enrollmentId={platform.enrollmentId} lessonId={lesson.id}>
     <div
       ref={rootRef}
       data-immersive-root
@@ -323,6 +325,7 @@ export function ImmersivePlayer({
         studioHref={platform.studioHref}
       />
     </div>
+    </VideoReactionsProvider>
     </ImmersiveFullscreenProvider>
   );
 }
@@ -1370,7 +1373,9 @@ function Scene({
             </p>
           )}
         </StageMedia>
-        {barShown && <ControlBar video={video} skip={watching && node ? { label: node.type === 'choice' ? 'Responder agora' : 'Pular vídeo', onClick: answerNow, testId: node.type === 'choice' ? 'video-answer-now-bar' : 'video-skip-bar' } : undefined} className={cn('mx-4 mt-2 transition-opacity duration-300 motion-reduce:transition-none md:absolute md:inset-x-6 md:bottom-6 md:z-20 md:mx-0 md:mt-0', chromeHidden && 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100')} />}
+        {barShown && <ControlBar video={video} {...(capable ? { extra: <VideoReactionButtons nodeId={capable.id} tone="stage" /> } : {})} skip={watching && node ? { label: node.type === 'choice' ? 'Responder agora' : 'Pular vídeo', onClick: answerNow, testId: node.type === 'choice' ? 'video-answer-now-bar' : 'video-skip-bar' } : undefined} className={cn('mx-4 mt-2 transition-opacity duration-300 motion-reduce:transition-none md:absolute md:inset-x-6 md:bottom-6 md:z-20 md:mx-0 md:mt-0', chromeHidden && 'pointer-events-none opacity-0 focus-within:pointer-events-auto focus-within:opacity-100')} />}
+        {/* celular: o "joinha" numa linha logo abaixo da barra do vídeo */}
+        {barShown && capable && <VideoReactionButtons nodeId={capable.id} className="mx-4 mt-2 md:hidden" />}
         {centered && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5] hidden bg-[#0f1030]/45 backdrop-blur-[2px] md:block" />}
         {completed && frame.courseEnd && !savedShown && <Celebration />}
         <PanelArea hasControls={barShown} compact={watching} light={opening} center={centered} wide={wide} side={frame.presenterPlacement === 'left' ? 'right' : 'left'}>
