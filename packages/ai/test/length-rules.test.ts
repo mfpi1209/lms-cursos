@@ -116,7 +116,7 @@ describe('geração: estouro de limite pede reparo ao modelo', () => {
 
 describe('prompts: limites e alvo de aulas', () => {
   it('TASK_LESSON traz a estrutura e os limites; a entrada diz se a verificação é permitida', () => {
-    expect(INSTRUCTIONS_VERSION).toBe('2026-10-29.2');
+    expect(INSTRUCTIONS_VERSION).toBe('2026-12-09.1');
     expect(TASK_LESSON).toMatch(/exatamente 3 opções, cada uma com até 12 palavras/);
     expect(TASK_LESSON).toMatch(/Uma consequence por opção \(3 cenas\): até 40 palavras na tela e até 90 faladas/);
     expect(TASK_LESSON).toMatch(/Dica \(1 cena content com título "Dica" ou "Na prática"\): 3 tópicos de até 10 palavras/);

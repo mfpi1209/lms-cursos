@@ -126,14 +126,21 @@ export function cinematicPrompt(prompt: string, pronoun: CinematicPronoun = 'she
  * objeto na mão quando o gesto envolve as mãos. Aplicado no envio (vale também para documentos já importados).
  */
 export const MOTION_SAFETY_SUFFIX = 'hands relaxed and mostly still, bare wrists, no watch, no bracelet, no objects in hands';
-/** Limite do campo `motion_prompt` enviado (o pedido do autor/IA tem até 200; o sufixo cabe junto). */
+/** Limite do campo `motion_prompt` enviado (gesto + variação de refação + sufixo). Gesto longo é encurtado; a variação da refação, nunca. */
 export const MOTION_PROMPT_MAX = 300;
 
 /** Pedido de movimento final: gesto do autor/IA (se houver) + sufixo fixo, em até {@link MOTION_PROMPT_MAX} caracteres. */
 export function motionPromptWithSafety(prompt?: string | null): string {
   const base = (prompt ?? '').trim().replace(/\s+/g, ' ').replace(/[.,;:\s]+$/u, '');
   if (!base) return MOTION_SAFETY_SUFFIX;
-  return `${base.slice(0, MOTION_PROMPT_MAX - MOTION_SAFETY_SUFFIX.length - 2).trimEnd()}, ${MOTION_SAFETY_SUFFIX}`;
+  const room = MOTION_PROMPT_MAX - MOTION_SAFETY_SUFFIX.length - 2;
+  if (base.length <= room) return `${base}, ${MOTION_SAFETY_SUFFIX}`;
+  // a variação da refação vem depois do último "; " (ver retakeVariation): ela é o que faz o HeyGen devolver uma
+  // tomada diferente, então é o gesto que perde o fim, nunca a variação
+  const cut = base.lastIndexOf('; ');
+  const tail = cut >= 0 && /\(take \d+\)$/.test(base) ? base.slice(cut) : '';
+  const head = base.slice(0, cut >= 0 && tail ? cut : base.length);
+  return `${head.slice(0, Math.max(0, room - tail.length)).trimEnd()}${tail}, ${MOTION_SAFETY_SUFFIX}`;
 }
 
 /**

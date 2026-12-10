@@ -76,11 +76,11 @@ describe('aperto das bordas do plano (tightenBounds)', () => {
     expect(tightenBounds({ ...base, to: 0.5, env: envelopeFromPcm(pcm(0.5, [[0.1, 0.2]])) })).toMatchObject({ headTrim: 0, tailTrim: 0 });
   });
 
-  it('pausa natural: maior depois de fim de frase; a soma cai entre 0,15 e 0,25 s', () => {
+  it('pausa natural: maior depois de fim de frase; a soma cai entre 0,2 e 0,35 s', () => {
     expect(joinPause('Isso é tudo.')).toBeGreaterThan(joinPause('Isso é tudo, e'));
     for (const l of ['Pronto!', 'Será?', 'e mais', undefined]) {
-      expect(joinPause(l)).toBeGreaterThanOrEqual(0.15);
-      expect(joinPause(l)).toBeLessThanOrEqual(0.25);
+      expect(joinPause(l)).toBeGreaterThanOrEqual(0.2);
+      expect(joinPause(l)).toBeLessThanOrEqual(0.35);
     }
   });
 });
@@ -231,7 +231,7 @@ describe('emendas com ffmpeg real (clipes sintéticos com cauda de silêncio)', 
     expect(Math.abs(p.durationSeconds - after.expectedDurationSeconds)).toBeLessThan(0.15);
     // enquadramento alternado: o 2º plano com punch-in, o 1º e o 3º no base
     expect(after.joins.map((j) => j.punch)).toEqual([1, JOIN.punch, 1]);
-    // sem palavra cortada: toda a fala está lá (≥ 97% do tempo com som) e cada pausa entre frases fica entre 0,1 e 0,3 s
+    // sem palavra cortada: toda a fala está lá (≥ 97% do tempo com som) e cada pausa entre frases fica entre 0,2 e 0,45 s
     const env = await audioEnvelope(after.output, 0, p.durationSeconds);
     const loud = env.filter((db) => db > -50).length * 0.01;
     expect(loud).toBeGreaterThan(3 * SPEECH * 0.97);
@@ -244,8 +244,8 @@ describe('emendas com ffmpeg real (clipes sintéticos com cauda de silêncio)', 
     }
     expect(gaps.length).toBe(2);
     for (const g of gaps) {
-      expect(g).toBeGreaterThan(0.1);
-      expect(g).toBeLessThan(0.3);
+      expect(g).toBeGreaterThan(0.2);
+      expect(g).toBeLessThan(0.45);
     }
     // o começo e o fim da cena também perdem a gordura (respiro de cena preservado)
     expect(after.joins[0]!.headTrim).toBeGreaterThan(0.15);

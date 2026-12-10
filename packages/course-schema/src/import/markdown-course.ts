@@ -780,7 +780,7 @@ function groupLines(sentences: string[], max = PRESENTER_SHOT_WORDS.max): string
   return out;
 }
 
-const GESTURE_CYCLE = ['nod_slightly_smile', 'lean_in_curious', 'relaxed_shoulders_calm', 'relaxed_shoulders_reassuring', 'nod_warm', 'tilt_head_thoughtful'] as const;
+const GESTURE_CYCLE = ['nod_slightly_attentive', 'lean_in_curious', 'relaxed_shoulders_calm', 'relaxed_shoulders_reassuring', 'nod_warm', 'tilt_head_thoughtful'] as const;
 const gesture = (id: string) => SAFE_GESTURES.find((g) => g.id === id)?.prompt ?? 'nods slowly, warm';
 
 /**
@@ -1209,7 +1209,7 @@ function buildLesson(
         if (topicsOfScene?.length) ctx.screens.topicsUsed.add(scene.code.toUpperCase());
         if (topicsOfScene?.length && screenRecordings) warn({ code: 'SCENE_TOPICS_IGNORED', lessonId, nodeId: id, message: `${scene.code}: tem gravação de tela (tela cheia, sem avatar); os tópicos do painel foram ignorados` });
         const sceneTopics = topicsOfScene?.length && !screenRecordings ? topicsOfScene : undefined;
-        const gestureId = videoIndex % 2 === 1 ? 'smile_welcoming' : 'nod_slightly_smile';
+        const gestureId = videoIndex % 2 === 1 ? 'smile_welcoming' : 'nod_slightly_attentive';
         nodes.push({
           id,
           type,

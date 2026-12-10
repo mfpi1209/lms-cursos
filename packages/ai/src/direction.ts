@@ -431,7 +431,7 @@ export function chipsLabelsOf(bullets: readonly string[]): string[] {
 export function directionGestureWarnings(shots: ReadonlyArray<{ id: string; layout: string; motionPrompt?: string | null }>): Array<{ shotId: string; message: string }> {
   return shots
     .filter((s) => layoutShowsPresenter(s.layout) && !(s.motionPrompt ?? '').trim())
-    .map((s) => ({ shotId: s.id, message: `${MISSING_GESTURE}: plano "${s.id}" com apresentador sem gesto; acrescente um gesto natural (ex.: "nods slightly, warm smile")` }));
+    .map((s) => ({ shotId: s.id, message: `${MISSING_GESTURE}: plano "${s.id}" com apresentador sem gesto; acrescente um gesto natural (ex.: "nods slightly, attentive")` }));
 }
 
 /**

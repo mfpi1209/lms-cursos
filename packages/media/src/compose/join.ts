@@ -26,9 +26,14 @@ const WIN = SR / 100;
 export const ENVELOPE_STEP = 0.01;
 
 export const JOIN = {
-  /** pausa de ÁUDIO entre planos de clipes diferentes: depois de fim de frase / no meio de frase (s) */
-  pauseSentence: 0.2,
-  pauseMid: 0.15,
+  /**
+   * pausa de ÁUDIO entre planos de clipes diferentes: depois de fim de frase / no meio de frase (s). Era 0,2/0,15; alunos
+   * acharam que "uma informação emenda na outra" (feedback 2026-12), então a pausa de fim de frase dá tempo de assimilar.
+   * Teto: o respiro do plano que entra (70% da pausa) fica abaixo de 0,25 s, para a imagem não parecer parada no corte.
+   * Vale para cenas montadas daqui em diante: a versão da montagem não sobe, para não marcar os vídeos prontos para refazer.
+   */
+  pauseSentence: 0.35,
+  pauseMid: 0.2,
   /**
    * quanto da pausa fica no plano que sai (o resto, no que entra): o avatar que sai já "assentou" a pose no fim da fala, então
    * a cauda é curta; o que entra já está se mexendo antes da primeira palavra, então o respiro fica com ele
