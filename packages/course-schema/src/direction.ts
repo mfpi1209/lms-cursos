@@ -835,6 +835,38 @@ export const SAFE_GESTURES: ReadonlyArray<{ id: string; prompt: string; mood: Ge
   { id: 'glance_aside_reflective', prompt: 'glances aside briefly, reflective', mood: 'reflective' },
 ];
 
+/** Gesto que pede sorriso ou riso. */
+export const SMILE_GESTURE_RE = /\b(smil\w*|grin\w*|laugh\w*|beam\w*|cheerful\w*)\b/i;
+
+export function isSmileGesture(motionPrompt: string | null | undefined): boolean {
+  return !!motionPrompt && SMILE_GESTURE_RE.test(motionPrompt);
+}
+
+/** Fala séria, de erro ou de alerta (pt-BR): o sorriso soa fora de hora. */
+const SERIOUS_LINE_RE = /(\berr(o|os|ad\w*|ar|ou)\b|\bcuidado|\baten[çc][ãa]o\b|\balert\w*|\brisc\w*|\bperig\w*|\bevite\w*|\bnunca\b|\bproibid\w*|\bgrave\w*|\bfalh\w*|\bproblem\w*|\bpreju[íi]z\w*|\bmulta\w*|\bpenalidad\w*|\bdemiss\w*|\breclama\w*|\bn[ãa]o (fa[çc]a|pode|deve|use|esque[çc]a)\b)/i;
+/** Fala de boas-vindas, despedida ou retorno positivo: o sorriso cabe. */
+const WARM_LINE_RE = /(\bbem[- ]vind\w*|\bol[áa]\b|\boi\b|\bparab[ée]ns|\bmuito bem\b|\bmandou bem\b|\bisso mesmo\b|\b[óo]tim\w*|\bexcelente\b|\bacert\w*|\bobrigad\w*|\bat[ée] a pr[óo]xima\b|\bconquist\w*|\bcomemor\w*)/i;
+
+export type SmileTone = 'serious' | 'explaining';
+
+/**
+ * Sorriso fora de hora: gesto com sorriso numa fala que não é de boas-vindas nem de retorno positivo. O gesto se
+ * repete a cada ~10 s, então o sorriso pedido vira sorriso em loop (feedback de alunos, 2026-12). Devolve o tom da
+ * fala ('serious' = erro, alerta, risco; 'explaining' = explicação comum) ou null quando o sorriso cabe.
+ */
+export function smileOffTone(shot: { line?: string | null; motionPrompt?: string | null }): SmileTone | null {
+  if (!isSmileGesture(shot.motionPrompt)) return null;
+  const line = shot.line ?? '';
+  if (SERIOUS_LINE_RE.test(line)) return 'serious';
+  if (WARM_LINE_RE.test(line)) return null;
+  return 'explaining';
+}
+
+/** Gesto neutro sugerido no lugar do sorriso, pelo tom da fala. */
+export function neutralGestureFor(tone: SmileTone): string {
+  return tone === 'serious' ? 'looks straight into the lens, serious' : 'nods slightly, attentive';
+}
+
 /** Chave do gesto (a ação, antes da vírgula da emoção), para comparar planos seguidos. */
 export function gestureKey(motionPrompt: string | null | undefined): string {
   return (motionPrompt ?? '').split(',')[0]!.trim().toLowerCase().replace(/\s+/g, ' ');

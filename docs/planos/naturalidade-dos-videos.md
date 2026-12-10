@@ -76,9 +76,9 @@ O formato funciona (vídeos curtos, 3 tópicos que acendem, enquadramento, pergu
 |---|---|---|---|
 | E1 | **Controle de expressividade em Apresentação:** o campo existe no curso, mas não aparece na tela. Mostrar baixa / média / alta com uma frase do efeito de cada uma | Sonnet · Opus | Visível e salvo; teste de tela |
 | E2 | **"Ritmo da fala" por curso** (calmo / normal), que ajusta pausas e estabilidade da voz | Opus desenha · Fable revisa (muda hash e custo) · Sonnet implementa | Decisão sobre o hash: trocar o ritmo não pode marcar o curso inteiro para refazer sem aviso |
-| E3 | **Remontar sem custo (feito, aguardando aprovação):** cartão no painel do curso e botão no ajuste fino da cena. Cada cena vira um pedido de ajuste `remount` (montagem local, custo 0); a direção do rascunho e a marca de desatualizado não mudam; cena editada depois do vídeo fica de fora (regra `remountProblem`); o disjuntor de falhas não conta nem pausa remontagens | Opus · Fable (aprovado com ajustes, aplicados) | Testes de cena editada, corte guardado e transcrição; custo 0 conferido pelo revisor |
+| E3 | **Remontar sem custo (feito, PR #13):** cartão no painel do curso e botão no ajuste fino da cena. Cada cena vira um pedido de ajuste `remount` (montagem local, custo 0); a direção do rascunho e a marca de desatualizado não mudam; cena editada depois do vídeo fica de fora (regra `remountProblem`); o disjuntor de falhas não conta nem pausa remontagens | Opus · Fable (aprovado com ajustes, aplicados) | Testes de cena editada, corte guardado e transcrição; custo 0 conferido pelo revisor |
 | E3b | **Folga da remontagem em lote:** a remontagem divide as vagas da fila com a produção paga (3 por curso, 5 no total), e o pedido parado há 10 min volta para a fila sem renovar durante a montagem. Dar vaga própria ao ajuste e renovar o pedido durante a montagem; marcar a versão do motor em `media.adjust` para não remontar o que já está em dia | Opus · Fable | Curso grande remontado sem segurar a produção paga nem montar duas vezes |
-| E4 | **Aviso no storyboard** quando um plano pede sorriso numa fala séria (usa M9) | Sonnet · Opus | Aviso com sugestão de gesto neutro |
+| E4 | **Aviso no storyboard (feito, aguardando aprovação):** selo "sorriso fora de hora" no painel de direção da cena, aviso com "Trocar por gesto neutro" e sugestão no campo de gesto do plano. Regra `smileOffTone` no schema: sorriso em fala de erro, risco ou alerta = aviso forte; em explicação comum = aviso leve; boas-vindas e elogio = sem aviso. Só planos com a apresentadora à vista. Cobre a parte do estúdio de M9; o aviso na IA diretora (`SMILE_OUT_OF_CONTEXT`) segue em M9 | Opus | Testes da regra (schema) e do aviso/troca (estúdio) |
 | E5 | **Ritmo na prévia:** mostrar palavras/s de cada vídeo e sinalizar o que passa do alvo (usa M8) | Sonnet · Opus | Indicador por cena na prévia e na lista de verificação de publicação |
 
 ---
@@ -138,5 +138,12 @@ Lote E3 · Autor: Opus · Revisor: Fable (APROVA COM AJUSTES, 2026-12-09; grave:
   do autor como corte; corrigido com remountProblem no estúdio e no worker. Médio: disjuntor ignora remontagem;
   corrida na criação vai para "de fora"; contagem igual ao enfileiramento. Folga de vagas e renovação: E3b)
 Verificação: media 366 · web 646 · worker 168 testes; typecheck limpo; tela não vista no navegador
+Aprovação do dono: pendente para PR / main / deploy
+```
+
+```
+Lote E4 · Autor: Opus · Revisor: não exigido (tela do estúdio; não toca custo, hash nem mídia; a troca de gesto
+  usa a mesma gravação de edição manual, que marca o vídeo desatualizado)
+Verificação: course-schema 446 · ai 210 · web 648 testes; typecheck limpo; tela não vista no navegador
 Aprovação do dono: pendente para PR / main / deploy
 ```

@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { ImagePlus, Merge, Plus, Scissors, Trash2, X } from 'lucide-react';
-import { buildCinematicPrompt, CAMERA_PLACEMENT_LABELS, CINEMATIC_ACTIONS, CINEMATIC_ACTION_LABELS, CINEMATIC_MIN_SECONDS_BY_ACTION, cinematicClipSeconds, resolveCameraPlacement, type CinematicAction, type Presentation, type ResolvedPlacement, type SceneDirection, type Shot, type Slide } from '@lms/course-schema';
+import { buildCinematicPrompt, neutralGestureFor, smileOffTone, CAMERA_PLACEMENT_LABELS, CINEMATIC_ACTIONS, CINEMATIC_ACTION_LABELS, CINEMATIC_MIN_SECONDS_BY_ACTION, cinematicClipSeconds, resolveCameraPlacement, type CinematicAction, type Presentation, type ResolvedPlacement, type SceneDirection, type Shot, type Slide } from '@lms/course-schema';
 import { api } from '@/lib/api';
 
 /** Rótulo da posição resolvida do plano (mesmos nomes do cartão da câmera). */
@@ -26,6 +26,7 @@ import {
   LAYOUT_LABEL,
   LAYOUT_ORDER,
   layoutHasSlide,
+  layoutHidesPresenter,
   MAX_BULLETS,
   MAX_SHOTS,
   mergeWithNext,
@@ -126,6 +127,7 @@ export function ShotEditor({
   };
 
   const cinematic = shot.layout === 'cinematic';
+  const smileTone = cinematic || layoutHidesPresenter(shot.layout) ? null : smileOffTone(shot);
   // enquadramento e movimento que o plano tinha antes de virar "cena em movimento": voltam ao sair dela
   const beforeCinematic = React.useRef<{ framing: Framing; cameraMove: Shot['cameraMove'] } | null>(null);
   // a legenda da cena em movimento só aparece quando ela está escolhida ou sob o mouse/foco
@@ -484,6 +486,16 @@ export function ShotEditor({
             </li>
           ))}
         </ul>
+        {smileTone && (
+          <p role="status" className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-paid-soft px-3 py-2 text-xs text-paid" data-testid={`shot-smile-${shot.id}`}>
+            <span className="min-w-0 flex-1">
+              {smileTone === 'serious' ? 'Esta fala trata de erro, risco ou alerta: sorriso aqui soa fora de hora.' : 'Sorriso cabe em boas-vindas e elogios; nesta explicação ele vira sorriso em loop.'} Sugestão: “{neutralGestureFor(smileTone)}”.
+            </span>
+            <button type="button" className="min-h-6 rounded font-medium underline" onClick={() => setShot({ motionPrompt: neutralGestureFor(smileTone) })}>
+              Usar sugestão
+            </button>
+          </p>
+        )}
       </div>}
     </section>
   );
