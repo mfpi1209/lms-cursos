@@ -22,6 +22,7 @@ import { courseVideoStats, lessonVideoStats, videoStatsLine } from './video-stat
 import { CourseQualityCard } from './quality/course-quality-card';
 import { CourseVideoList } from './test-mode/video-list';
 import { VideoOpinionsCard } from './video-opinions/video-opinions-card';
+import { RemountCard } from './remount-card';
 import type { VideoOpinions } from './video-opinions/opinions-model';
 
 /** Painel do curso. Lê o rascunho ao vivo; `assembling` mostra o aviso de montagem em andamento; `videoOpinions`, o "joinha" dos alunos. */
@@ -143,6 +144,8 @@ export function CoursePanel({
       </section>
 
       {hasJobs && <ProductionPanel courseId={courseId} headingLevel="h2" showPageLink />}
+
+      {videos.ready > 0 && <RemountCard courseId={courseId} onQueued={() => void queue.refresh()} />}
 
       <CourseQualityCard courseId={courseId} lessons={lessons.map(({ lesson }) => ({ id: lesson.id, title: lesson.title, readyVideos: lessonVideoStats(lesson, queue.data?.items, doc.presentation).ready }))} />
 

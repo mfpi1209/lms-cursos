@@ -13,7 +13,7 @@ import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
 import { authoring, getDb, media, newId, schema } from '@lms/db';
 import { SceneDirectionSchema, type CourseDocument, type SceneDirection } from '@lms/course-schema';
-import { ADJUST_PROVIDER, adjustOptions, carryAdjust, deriveAdjustState, isAdjustJobInput, keptSegments, keptWords, mergeAdjust, reactionOpener, segmentTimes, soloShotWords, validateAdjust, verifySkips, fillSkipText, type AdjustJobInput, type AdjustRequest, type AdjustState, type TimedWord } from '@lms/media';
+import { ADJUST_PROVIDER, adjustOptions, carryAdjust, deriveAdjustState, isAdjustJobInput, keptSegments, keptWords, mergeAdjust, reactionOpener, remountProblem, segmentTimes, soloShotWords, validateAdjust, verifySkips, fillSkipText, type AdjustJobInput, type AdjustRequest, type AdjustState, type TimedWord } from '@lms/media';
 import { ffprobe, normalizeLoudnessInPlace, quietestPoint, runFfmpeg, wordsFromAlignment, type CharAlignment } from '@lms/media/compose';
 import { fail, readAsset, storeGeneratedAsset } from './media';
 import { renderDirectedScene, sceneCaptions, type DirectedInput } from './compose-scene';
@@ -114,8 +114,12 @@ export async function adjustScene(opts: {
   request: AdjustRequest;
   out?: string;
   renew?: () => Promise<unknown>;
-  /** remontagem (lote de acabamento): parte deste estado em vez do guardado e aceita pedido vazio */
-  remount?: { state?: (current: AdjustState) => AdjustState };
+  /**
+   * remontagem (lote de acabamento): parte deste estado em vez do guardado e aceita pedido vazio. `keepDraft`
+   * (botão "remontar sem custo" do estúdio): troca só o vídeo; a direção do rascunho e a marca de desatualizado
+   * ficam como estão, para não desfazer uma edição que o autor fez depois do vídeo.
+   */
+  remount?: { state?: (current: AdjustState) => AdjustState; keepDraft?: boolean };
 }) {
   const { courseId, lessonId, nodeId } = opts;
   const db = getDb();
@@ -130,6 +134,11 @@ export async function adjustScene(opts: {
   const empty = !request.drop?.length && !request.cut?.length && !request.trimLead?.length && !request.skip?.length && request.teaser === undefined;
   const err = opts.remount && empty ? null : validateAdjust(base.shots, input.units!, wordsByUnit, current, request);
   if (err) throw new AdjustError(err);
+  // remontagem do estúdio: só quando o vídeo novo diz o mesmo que o atual (edição pendente do autor não vira corte)
+  if (opts.remount?.keepDraft) {
+    const problem = remountProblem({ baseShots: base.shots, units: input.units!, wordsByUnit, state: current, stored: !!c.node.media?.adjust, currentTranscript: typeof c.node.media?.transcript === 'string' ? c.node.media.transcript : null });
+    if (problem) throw new AdjustError(problem);
+  }
   // guarda o texto das palavras puladas (para conferir numa regravação futura)
   const next = fillSkipText(mergeAdjust(current, request), shotWords);
   const drop = new Set(next.drop);
@@ -235,14 +244,15 @@ export async function adjustScene(opts: {
     const captions = await sceneCaptions(job, direction, scene.timeline, scene.wordSources);
     const asset = await storeGeneratedAsset({ workspaceId: job.workspaceId, kind: 'video', mime: 'video/mp4', bytes: new Uint8Array(await readFile(scene.output)), durationSeconds: scene.durationSeconds, transcript, createdBy: job.createdBy, ...(scene.loudness ? { metadata: { loudness: scene.loudness } } : {}) });
     const summary = [...next.drop.map((x) => `sem ${x}`), ...Object.entries(next.cut).filter(([, v]) => v.first || v.last || v.lead || v.skip?.length).map(([k, v]) => `${k} −${v.first}/−${v.last} frase(s)${v.lead ? ` −${v.lead} palavra(s) no começo` : ''}${v.skip?.length ? ` −${v.skip.length} trecho(s) no meio` : ''}`), ...(request.teaser !== undefined ? ['cartão'] : [])].join(', ');
-    await saveWithRetry(courseId, `ajuste fino ${lessonId}/${nodeId}: ${summary}`, (doc) => {
+    await saveWithRetry(courseId, `ajuste fino ${lessonId}/${nodeId}: ${summary || 'remontagem com o motor atual'}`, (doc) => {
       const n = findNode(doc, lessonId, nodeId);
       if (!n) return false;
-      // direção do rascunho = a montada (o plano tirado não volta numa gravação futura)
-      n.direction = { ...(n.direction ?? base), shots: direction.shots } as SceneDirection;
+      const keepDraft = !!opts.remount?.keepDraft;
+      // direção do rascunho = a montada (o plano tirado não volta numa gravação futura); na remontagem do estúdio, a do autor
+      if (!keepDraft) n.direction = { ...(n.direction ?? base), shots: direction.shots } as SceneDirection;
       n.media = {
         ...(n.media ?? {}),
-        assetId: asset.id, kind: 'video', transcript: transcript.slice(0, 20000), stale: false,
+        assetId: asset.id, kind: 'video', transcript: transcript.slice(0, 20000), ...(keepDraft ? {} : { stale: false }),
         ...(captions?.assetId ? { captions: { assetId: captions.assetId, lang: captions.lang ?? 'pt-BR', format: 'vtt', ...(captions.approx ? { approx: true } : {}) } } : {}),
         // falas da gravação ajustada: ao regravar, os cortes só voltam onde a fala não mudou (carryAdjust)
         adjust: { ...next, baseLines: Object.fromEntries(base.shots.map((s) => [s.id, s.line.slice(0, 2000)])) },
@@ -412,9 +422,9 @@ export async function processAdjustJob(jobId: string) {
       // o vídeo atual pode ter mudado desde o pedido: o ajuste só vale sobre o mesmo job de origem
       const ctx = await loadSceneAdjust(running.courseId, running.lessonId, running.nodeId);
       if (ctx.job.id !== input.adjustOf) throw new AdjustError('O vídeo da cena mudou depois do pedido; abra a cena de novo e refaça o ajuste');
-      const r = await adjustScene({ courseId: running.courseId, lessonId: running.lessonId, nodeId: running.nodeId, request: input.request, renew });
+      const r = await adjustScene({ courseId: running.courseId, lessonId: running.lessonId, nodeId: running.nodeId, request: input.request, renew, ...(input.remount ? { remount: { keepDraft: true } } : {}) });
       assetId = r.assetId;
-      note = `${ADJUST_JOB_NOTE}: ${r.durationSeconds.toFixed(1)} s`;
+      note = `${ADJUST_JOB_NOTE}: ${input.remount ? 'remontagem com o motor atual, ' : ''}${r.durationSeconds.toFixed(1)} s`;
     } else {
       const r = await trimReactionOpener({ courseId: running.courseId, lessonId: running.lessonId, choiceId: input.choiceId, optionId: input.optionId });
       assetId = r.assetId;
