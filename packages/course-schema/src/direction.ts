@@ -862,9 +862,19 @@ export function smileOffTone(shot: { line?: string | null; motionPrompt?: string
   return 'explaining';
 }
 
-/** Gesto neutro sugerido no lugar do sorriso, pelo tom da fala. */
-export function neutralGestureFor(tone: SmileTone): string {
-  return tone === 'serious' ? 'looks straight into the lens, serious' : 'nods slightly, attentive';
+const NEUTRAL_GESTURES: Record<SmileTone, readonly string[]> = {
+  serious: ['looks straight into the lens, serious', 'nods once firmly, confident'],
+  explaining: ['nods slightly, attentive', 'tilts head, thoughtful'],
+};
+
+/**
+ * Gesto neutro sugerido no lugar do sorriso, pelo tom da fala. `avoid` são os gestos dos planos vizinhos: devolve o
+ * primeiro neutro com ação diferente deles (planos seguidos não repetem gesto).
+ */
+export function neutralGestureFor(tone: SmileTone, avoid: ReadonlyArray<string | null | undefined> = []): string {
+  const keys = new Set(avoid.map(gestureKey).filter(Boolean));
+  const options = NEUTRAL_GESTURES[tone];
+  return options.find((g) => !keys.has(gestureKey(g))) ?? options[0]!;
 }
 
 /** Chave do gesto (a ação, antes da vírgula da emoção), para comparar planos seguidos. */

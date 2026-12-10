@@ -3,7 +3,7 @@ import { DEFAULT_MAX_CINEMATIC_PER_LESSON, MAX_SHOT_WORDS, MAX_SHOTS_PER_SCENE_W
 import { isUnusableOutput, LlmError, type StructuredResult } from './adapter';
 import { generateWithFallback, type AdapterSet } from './registry';
 import { DIRECTION_INSTRUCTIONS_VERSION, INSTRUCTIONS_VERSION, SYSTEM_DESIGNER, SYSTEM_DIRECTOR, TASK_DIRECTION_REPAIR, TASK_REPAIR, briefTargetMinutes, buildDirectionInput, buildLessonInput, buildOutlineInput, buildReviseInput, buildVariationsInput, type DirectionInputArgs, type OutlineInputArgs, type PreviousSceneDirection, type ReviseInputArgs } from './prompts';
-import { alignLinesToNarration, applyZoneRules, clampDirectionFullFrame, directionGestureWarnings, directionPlacementWarnings, lastChipsZoneOf, spokenWords, validateDirectionScene, type DirectionTarget } from './direction';
+import { alignLinesToNarration, applyZoneRules, clampDirectionFullFrame, directionGestureWarnings, directionPlacementWarnings, lastChipsZoneOf, neutralizeDirectionSmiles, spokenWords, validateDirectionScene, type DirectionTarget } from './direction';
 import { CAPPED_REVISION_FOCUS, VOICE_REVISION_FOCUS, LessonScriptSchema, OutlineProposalSchema, SceneDirectionProposalSchema, SceneVariationsSchema, VARIATION_SCENE_TYPES, directionProposalToSceneDirection, type DirectionSceneProposal, type SceneDirectionProposal, applyScriptToGraph, graphToScriptWithWarnings, scriptToGraph, swapScene, type LessonScene, type LessonScript, type OutlineProposal, type RevisionFocus } from './schemas';
 import { isBeginnerAudience, outlineTargets, validateLessonRules, validateTeachingVoice, type LessonRulesOptions } from './lesson-rules';
 import { assessmentAllowed } from './prompts';
@@ -687,6 +687,13 @@ export async function directScenes(set: AdapterSet, args: DirectScenesArgs, opts
           warnings.push({ nodeId: sc.nodeId, ...w });
           opts.log?.(`[ai] cena "${sc.nodeId}": ${w.message}`);
         }
+      }
+      // sorriso fora de hora: gesto com sorriso em fala séria ou de explicação vira o gesto neutro (corrige e avisa)
+      const sm = neutralizeDirectionSmiles(sc.direction);
+      sc.direction = sm.direction;
+      for (const w of sm.warnings) {
+        warnings.push({ nodeId: sc.nodeId, ...w });
+        opts.log?.(`[ai] cena "${sc.nodeId}": ${w.message}`);
       }
       // aviso suave: posição do apresentador alternando mais de uma vez na cena (a direção segue válida)
       for (const w of directionPlacementWarnings(sc.direction.shots, args.cameras, args.placement)) {

@@ -35,6 +35,11 @@ describe('sorriso fora de hora', () => {
     for (const tone of ['serious', 'explaining'] as const) {
       expect(safe).toContain(neutralGestureFor(tone));
       expect(isSmileGesture(neutralGestureFor(tone))).toBe(false);
+      // com o mesmo gesto num plano vizinho, a alternativa também é do vocabulário seguro e não sorri
+      const alt = neutralGestureFor(tone, [neutralGestureFor(tone)]);
+      expect(alt).not.toBe(neutralGestureFor(tone));
+      expect(safe).toContain(alt);
+      expect(isSmileGesture(alt)).toBe(false);
     }
   });
 });

@@ -36,4 +36,12 @@ describe('aviso de sorriso fora de hora no storyboard', () => {
     expect(smileWarnings(n)).toEqual([]);
     expect(neutralizeSmiles(n)).toBe(n);
   });
+
+  it('planos seguidos trocados ganham gestos neutros diferentes', () => {
+    const n = neutralizeSmiles(dir([
+      shot('a', 'presenter', 'Cuidado com o erro de prazo.', 'smiles broadly, pleased'),
+      shot('b', 'presenter', 'Evite prometer desconto.', 'smiles softly, welcoming'),
+    ]));
+    expect(n.shots.map((s) => s.motionPrompt)).toEqual(['looks straight into the lens, serious', 'nods once firmly, confident']);
+  });
 });
