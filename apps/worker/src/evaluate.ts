@@ -82,13 +82,33 @@ export async function metricsFromCaptions(captionsAssetId: string | undefined, v
 }
 
 /** Voz usada no vídeo (entrada do job que o gerou; senão, a apresentação do curso e o ambiente). */
-async function voiceOf(doc: CourseDocument, jobId: string | undefined): Promise<{ provider: string | null; model: string | null; stability: number | null }> {
-  const input = jobId ? ((await media.getJob(getDb(), jobId))?.input as { voiceProvider?: string; params?: { elevenLabsModelId?: string; stability?: number; modelId?: string } } | undefined) : undefined;
+async function voiceOf(doc: CourseDocument, jobId: string | undefined): Promise<{ provider: string | null; model: string | null; stability: number | null; units: RenderedUnit[] | null }> {
+  const raw = jobId ? (await media.getJob(getDb(), jobId))?.input : undefined;
+  const input = raw as { voiceProvider?: string; params?: { elevenLabsModelId?: string; stability?: number; modelId?: string } } | undefined;
   const provider = input?.voiceProvider ?? doc.presentation.voiceProvider ?? null;
   const model = input?.params?.elevenLabsModelId ?? input?.params?.modelId ?? (provider === 'elevenlabs' ? process.env.ELEVENLABS_MODEL_ID ?? null : null);
   const stabilityEnv = Number(process.env.ELEVENLABS_STABILITY);
   const stability = typeof input?.params?.stability === 'number' ? input.params.stability : provider === 'elevenlabs' && Number.isFinite(stabilityEnv) ? stabilityEnv : null;
-  return { provider, model, stability };
+  return { provider, model, stability, units: renderedUnitsOf(raw) };
+}
+
+type RenderedUnit = { kind: 'clip' | 'audio' | 'cinematic'; shotIds: string[]; script: string; motionPrompt?: string | null };
+
+/**
+ * Tomadas de fato enviadas ao avatar pelo job que gerou o vídeo: fala e gesto de cada tomada (vídeo dirigido) ou da
+ * cena (plano único). O motor avatar_iii não recebe gesto. null quando o job não traz isso (o avaliador usa o rascunho).
+ */
+export function renderedUnitsOf(input: unknown): RenderedUnit[] | null {
+  const i = (input ?? {}) as { units?: unknown; script?: unknown; params?: { engine?: string; motionPrompt?: string } };
+  const noGesture = i.params?.engine === 'avatar_iii';
+  const gesture = (m: unknown) => (noGesture || typeof m !== 'string' || !m.trim() ? null : m);
+  if (Array.isArray(i.units)) {
+    const units = i.units.filter((u): u is { kind: RenderedUnit['kind']; shotIds: string[]; script: string; motionPrompt?: string } =>
+      !!u && typeof u === 'object' && typeof (u as { script?: unknown }).script === 'string' && Array.isArray((u as { shotIds?: unknown }).shotIds));
+    return units.length ? units.map((u) => ({ kind: u.kind, shotIds: u.shotIds, script: u.script, motionPrompt: gesture(u.motionPrompt) })) : null;
+  }
+  if (typeof i.script === 'string' && i.script.trim()) return [{ kind: 'clip', shotIds: [], script: i.script, motionPrompt: gesture(i.params?.motionPrompt) }];
+  return null;
 }
 
 export interface EvaluateLessonInWorkerArgs {
@@ -154,9 +174,9 @@ export async function evaluateLessonInWorker(args: EvaluateLessonInWorkerArgs): 
             log?.(`[agent] legendas da cena "${n.id}" não lidas: ${String(e instanceof Error ? e.message : e)}`);
             return null;
           });
-          const voice = await voiceOf(doc, m.generatedFrom?.jobId);
+          const { units: renderedUnits, ...voice } = await voiceOf(doc, m.generatedFrom?.jobId);
           const r = await evaluateVideo(set, {
-            courseId: args.courseId, lessonId: lesson.id, nodeId: n.id, title: n.title ?? n.id, type: n.type, narration: spoken, direction, frames, metrics, voice,
+            courseId: args.courseId, lessonId: lesson.id, nodeId: n.id, title: n.title ?? n.id, type: n.type, narration: spoken, direction, frames, metrics, voice, renderedUnits,
             presenter: { pronoun: doc.presentation.presenterPronoun, avatarType: doc.presentation.avatarType ?? null }, videoSeconds,
           }, { log });
           videos.push(r);
