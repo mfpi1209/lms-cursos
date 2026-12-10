@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { findLesson, reactionTargetId, SceneDirectionSchema, type CourseDocument, type SceneDirection } from '@lms/course-schema';
-import { ADJUST_PROVIDER, ADJUST_VERSION, adjustOptions, deriveAdjustState, reactionOpener, validateAdjust, type AdjustJobInput, type AdjustState, type AdjustUnit, type TimedWord } from '@lms/media';
+import { ADJUST_PROVIDER, ADJUST_VERSION, adjustOptions, deriveAdjustState, reactionOpener, remountProblem, validateAdjust, type AdjustJobInput, type AdjustState, type AdjustUnit, type TimedWord } from '@lms/media';
 
 /**
  * Ajuste fino SEM REGRAVAR pelo estúdio (A17): validação do pedido e montagem do job de mídia
@@ -19,6 +19,8 @@ export const AdjustRequestSchema = z.discriminatedUnion('target', [
     cut: z.array(z.object({ shotId: z.string().min(1).max(40), side: z.enum(['first', 'last']) })).max(24).default([]),
     /** texto do cartão; `null` = sem cartão; ausente = mantém */
     teaser: z.string().max(300).nullable().optional(),
+    /** só remontar com o motor atual (pausas novas), sem cortar nada: grátis e sem mudar a fala */
+    remount: z.literal(true).optional(),
   }),
   z.object({ target: z.literal('reaction'), lessonId: Id, choiceId: Id, optionId: Id }),
 ]);
@@ -33,7 +35,7 @@ export interface SourceJobInput {
   appendOutro?: boolean;
 }
 
-type NodeLike = { id: string; type: string; direction?: SceneDirection; media?: { kind?: string; generatedFrom?: { jobId?: string }; adjust?: AdjustState }; options?: Array<{ id: string; reaction?: { text: string; media?: { kind?: string } } }> };
+type NodeLike = { id: string; type: string; direction?: SceneDirection; media?: { kind?: string; transcript?: string; generatedFrom?: { jobId?: string }; adjust?: AdjustState }; options?: Array<{ id: string; reaction?: { text: string; media?: { kind?: string } } }> };
 
 function nodeOf(doc: CourseDocument, lessonId: string, nodeId: string): NodeLike | undefined {
   return findLesson(doc, lessonId)?.lesson.graph.nodes.find((n) => n.id === nodeId) as unknown as NodeLike | undefined;
@@ -75,6 +77,9 @@ export function sceneAdjustContext(doc: CourseDocument, lessonId: string, nodeId
     wordsByUnit,
     current,
     options: adjustOptions(base.shots, input.units, wordsByUnit, current),
+    /** true = estado guardado pelo ajuste fino; false = deduzido do rascunho */
+    stored: !!stored,
+    currentTranscript: node.media?.transcript ?? null,
     teaser: current.teaser !== undefined ? current.teaser : (input.nextQuestion ?? null),
   } as const;
 }
@@ -83,6 +88,13 @@ export function sceneAdjustContext(doc: CourseDocument, lessonId: string, nodeId
 export function sceneAdjustJob(body: Extract<AdjustBody, { target: 'scene' }>, doc: CourseDocument, source: { id: string; input: unknown }): { error: string } | { nodeId: string; sceneHash: string; input: AdjustJobInput } {
   const ctx = sceneAdjustContext(doc, body.lessonId, body.nodeId, source);
   if ('reason' in ctx) return { error: ctx.reason! };
+  if (body.remount) {
+    if (body.drop.length || body.cut.length || body.teaser !== undefined) return { error: 'Remontar não corta nem troca nada: peça o ajuste separado.' };
+    const problem = remountProblem({ baseShots: ctx.base.shots, units: ctx.units, wordsByUnit: ctx.wordsByUnit, state: ctx.current, stored: ctx.stored, currentTranscript: ctx.currentTranscript });
+    if (problem) return { error: problem };
+    const input: AdjustJobInput = { kind: 'adjust', target: 'scene', adjustOf: source.id, request: {}, remount: true };
+    return { nodeId: body.nodeId, sceneHash: adjustHash(input, ctx.current), input };
+  }
   const request = { drop: body.drop, cut: body.cut, ...(body.teaser !== undefined ? { teaser: body.teaser } : {}) };
   // cartão igual ao atual não conta como mudança
   if (request.teaser !== undefined && (request.teaser ?? null) === (ctx.teaser ?? null)) delete (request as { teaser?: unknown }).teaser;
@@ -101,6 +113,33 @@ export function reactionAdjustJob(body: Extract<AdjustBody, { target: 'reaction'
   if (!reactionOpener(opt.reaction.text)) return { error: 'A reação já começa direto no conteúdo' };
   const input: AdjustJobInput = { kind: 'adjust', target: 'reaction', choiceId: body.choiceId, optionId: body.optionId };
   return { nodeId: reactionTargetId(body.choiceId, body.optionId), sceneHash: adjustHash(input, opt.reaction.text), input };
+}
+
+/** Cena com vídeo dirigido gerado pela plataforma (candidata a remontar): aula, bloco e o job de origem. */
+export interface RemountCandidate {
+  lessonId: string;
+  nodeId: string;
+  title: string;
+  jobId: string;
+}
+
+/**
+ * Cenas do curso (ou de uma aula) que têm vídeo dirigido gerado pela plataforma: as que o "remontar sem custo"
+ * pode levar ao motor atual. O job de origem ainda é conferido (direção, itens, palavras) antes de enfileirar.
+ */
+export function remountCandidates(doc: CourseDocument, lessonId?: string): RemountCandidate[] {
+  const out: RemountCandidate[] = [];
+  for (const m of doc.modules)
+    for (const l of m.lessons) {
+      if (lessonId && l.id !== lessonId) continue;
+      for (const n0 of l.graph.nodes) {
+        const n = n0 as unknown as NodeLike & { title?: string };
+        const jobId = n.media?.kind === 'video' ? n.media.generatedFrom?.jobId : undefined;
+        if (!jobId || !n.direction?.shots?.length) continue;
+        out.push({ lessonId: l.id, nodeId: n.id, title: n.title ?? n.id, jobId });
+      }
+    }
+  return out;
 }
 
 function adjustHash(input: unknown, state: unknown): string {

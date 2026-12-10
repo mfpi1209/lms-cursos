@@ -129,6 +129,10 @@ export function SceneFineAdjust({ courseId, lessonId, nodeId, mediaAssetId }: { 
     void job.run(nodeId, body, 'Ajuste aplicado: o vídeo novo já está na cena. Publique o curso para os alunos verem.', () => void load());
   };
 
+  const remount = () => {
+    void job.run(nodeId, { target: 'scene', nodeId, remount: true }, 'Vídeo remontado com o ritmo atual: o vídeo novo já está na cena. Publique o curso para os alunos verem.', () => void load());
+  };
+
   return (
     <section aria-labelledby={headingId} className="space-y-3 rounded-lg border border-line bg-surface p-3" data-testid="fine-adjust">
       <div className="space-y-0.5">
@@ -192,6 +196,13 @@ export function SceneFineAdjust({ courseId, lessonId, nodeId, mediaAssetId }: { 
       </div>
       {job.done && <p role="status" className="rounded-md bg-success-soft px-3 py-2 text-sm text-success" data-testid="fine-done">{job.done}</p>}
       {job.error && <p role="alert" className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger" data-testid="fine-error">{job.error}</p>}
+
+      <div className="space-y-1.5 border-t border-line pt-3">
+        <p className="text-xs text-fg-muted">Remontar aplica o ritmo atual (pausas entre as ideias) e as cores atuais dos slides a este vídeo, sem cortar nada e sem custo. A fala continua a mesma.</p>
+        <Button size="sm" variant="secondary" onClick={remount} disabled={job.busy} data-testid="fine-remount">
+          {job.busy ? 'Montando…' : 'Remontar sem custo'}
+        </Button>
+      </div>
     </section>
   );
 }

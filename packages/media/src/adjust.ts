@@ -6,7 +6,8 @@
  *  - tirar um plano inteiro (`drop`);
  *  - tirar a primeira ou a última frase de um plano (`cut`), quando o plano é um clipe sozinho e tem 2+ frases
  *    (corte pelo tempo das palavras: áudio e vídeo juntos, a boca continua sincronizada);
- *  - trocar o cartão "Pergunta a seguir" do fim do vídeo (`teaser`).
+ *  - trocar o cartão "Pergunta a seguir" do fim do vídeo (`teaser`);
+ *  - só remontar (`remount`), para levar ao vídeo pronto uma melhoria do motor de montagem, sem mudar a fala.
  * O estado ACUMULADO fica na mídia do nó (`media.adjust`): cada pedido soma ao anterior e a montagem sempre
  * parte do job de origem.
  *
@@ -53,7 +54,12 @@ export interface AdjustRequest {
 }
 
 export type AdjustJobInput =
-  | { kind: 'adjust'; target: 'scene'; adjustOf: string; request: AdjustRequest }
+  /**
+   * `remount`: só remontar (pedido vazio), com o motor de montagem atual (pausas, emendas). O vídeo novo tem a mesma
+   * fala e os mesmos cortes; a direção do rascunho e a marca de desatualizado ficam como estão (edição pendente do
+   * autor não se perde e continua aparecendo como pendente).
+   */
+  | { kind: 'adjust'; target: 'scene'; adjustOf: string; request: AdjustRequest; remount?: true }
   | { kind: 'adjust'; target: 'reaction'; choiceId: string; optionId: string };
 
 export function isAdjustJobInput(input: unknown): input is AdjustJobInput {
@@ -187,6 +193,44 @@ export function deriveAdjustState(baseShots: ReadonlyArray<{ id: string; line: s
       }
   }
   return state;
+}
+
+/** Falas dos planos que o vídeo montado com `state` diz (planos tirados fora; frases cortadas tiradas), na ordem. */
+export function adjustedLines(baseShots: ReadonlyArray<{ id: string; line: string }>, units: ReadonlyArray<AdjustUnit>, wordsByUnit: ReadonlyMap<string, ReadonlyArray<{ text: string }>>, state: Pick<AdjustState, 'drop' | 'cut'>): string[] {
+  const shotWords = soloShotWords(units, wordsByUnit);
+  return baseShots
+    .filter((s) => !state.drop.includes(s.id))
+    .map((s) => {
+      const cut = state.cut[s.id];
+      const words = shotWords.get(s.id);
+      return cut && words?.length ? (keptText(words, cut) ?? '') : s.line;
+    })
+    .filter((l) => l.trim());
+}
+
+/**
+ * Remontar sem custo (botão do estúdio) só quando o vídeo novo vai dizer o MESMO que o atual. O estado guardado pelo
+ * ajuste fino (`media.adjust`) é o do vídeo: vale. Sem ele, o estado é deduzido do rascunho, e uma edição pendente do
+ * autor (plano tirado, fala encurtada) viraria corte no vídeo: só passa se a dedução não tira nada ou se a fala
+ * resultante bate com a transcrição do vídeo atual. Devolve o motivo para o autor, ou null.
+ */
+export function remountProblem(input: {
+  baseShots: ReadonlyArray<{ id: string; line: string }>;
+  units: ReadonlyArray<AdjustUnit>;
+  wordsByUnit: ReadonlyMap<string, ReadonlyArray<{ text: string }>>;
+  state: Pick<AdjustState, 'drop' | 'cut'>;
+  /** true = estado veio de `media.adjust`; false = deduzido do rascunho */
+  stored: boolean;
+  /** transcrição do vídeo atual (`media.transcript`) */
+  currentTranscript?: string | null;
+}): string | null {
+  const lines = adjustedLines(input.baseShots, input.units, input.wordsByUnit, input.state);
+  if (!lines.length) return 'Sobraria um vídeo vazio: esta cena foi editada depois do vídeo. Gere a cena de novo.';
+  if (input.stored) return null;
+  const derivedCuts = input.state.drop.length > 0 || Object.values(input.state.cut).some((c) => c.first || c.last || c.lead || c.skip?.length);
+  if (!derivedCuts) return null;
+  if (input.currentTranscript && norm(lines.join(' ')) === norm(input.currentTranscript)) return null;
+  return 'Esta cena foi editada depois do vídeo: remontar mudaria a fala. Gere a cena de novo ou use o ajuste fino.';
 }
 
 /** Soma um pedido ao estado atual (cortes acumulam; teaser ausente mantém o atual). */

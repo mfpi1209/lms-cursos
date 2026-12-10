@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allLessons, markdownToCourseDocument, parseMarkdownCourse, type CourseDocument } from '@lms/course-schema';
-import { AdjustRequestSchema, reactionAdjustJob, sceneAdjustContext, sceneAdjustJob, sceneSourceJobId } from './adjust';
+import { AdjustRequestSchema, reactionAdjustJob, remountCandidates, sceneAdjustContext, sceneAdjustJob, sceneSourceJobId } from './adjust';
 
 const MD = `# Curso ajuste
 
@@ -95,6 +95,54 @@ describe('ajuste fino pelo estúdio: pedido e job', () => {
     const same = sceneAdjustJob({ ...body, drop: [], cut: [], teaser: 'Isso entra?' }, doc, source);
     expect(same).toEqual({ error: expect.stringMatching(/Nada a ajustar/) });
     expect(sceneAdjustJob({ ...body, drop: [], cut: [{ shotId: 's2', side: 'last' }], teaser: undefined }, doc, source)).toEqual({ error: expect.stringMatching(/última frase/) });
+  });
+
+  it('remontar sem custo: pedido vazio com remount, sem validar cortes; recusa misturar com corte ou cartão', () => {
+    const body = AdjustRequestSchema.parse({ target: 'scene', lessonId, nodeId: 'v01', remount: true }) as Extract<ReturnType<typeof AdjustRequestSchema.parse>, { target: 'scene' }>;
+    const j = sceneAdjustJob(body, doc, source);
+    if ('error' in j) throw new Error(j.error);
+    expect(j.input).toEqual({ kind: 'adjust', target: 'scene', adjustOf: 'mjb_origem', request: {}, remount: true });
+    // hash diferente do de um ajuste de verdade sobre a mesma cena
+    const cut = sceneAdjustJob({ ...body, remount: undefined, drop: ['s2'] }, doc, source);
+    if ('error' in cut) throw new Error(cut.error);
+    expect(j.sceneHash).not.toBe(cut.sceneHash);
+    expect(sceneAdjustJob({ ...body, drop: ['s2'] }, doc, source)).toEqual({ error: expect.stringMatching(/Remontar não corta/) });
+    expect(sceneAdjustJob({ ...body, teaser: null }, doc, source)).toEqual({ error: expect.stringMatching(/Remontar não corta/) });
+    expect(AdjustRequestSchema.safeParse({ target: 'scene', lessonId, nodeId: 'v01', remount: false }).success).toBe(false);
+    // vídeo que não é dirigido: o motivo do contexto
+    expect(sceneAdjustJob(body, doc, { id: 'mjb_x', input: { script: 'oi' } })).toEqual({ error: expect.stringMatching(/vídeos dirigidos/) });
+  });
+
+  it('remontar recusa cena editada depois do vídeo (edição pendente não vira corte); aceita corte guardado ou que bate com o vídeo', () => {
+    const body = AdjustRequestSchema.parse({ target: 'scene', lessonId, nodeId: 'v01', remount: true }) as Extract<ReturnType<typeof AdjustRequestSchema.parse>, { target: 'scene' }>;
+    const withDraft = (shots: unknown[], media: Record<string, unknown> = {}) => {
+      const d = fixture();
+      const v = allLessons(d)[0]!.graph.nodes.find((n) => n.id === 'v01') as unknown as Record<string, unknown>;
+      v.direction = { ...direction, shots };
+      v.media = { ...(v.media as object), ...media };
+      return d;
+    };
+    const [s1, s2, chamada] = direction.shots;
+    // autor tirou s2 do rascunho depois do vídeo (regravação pendente): remontar tiraria s2 do vídeo
+    expect(sceneAdjustJob(body, withDraft([s1, chamada]), source)).toEqual({ error: expect.stringMatching(/editada depois do vídeo/) });
+    // autor encurtou a fala de s1 para a primeira frase
+    expect(sceneAdjustJob(body, withDraft([{ ...s1, line: 'Nesta aula, você vai ver.' }, s2, chamada]), source)).toEqual({ error: expect.stringMatching(/editada depois do vídeo/) });
+    // autor trocou todos os planos (abertura reescrita)
+    expect(sceneAdjustJob(body, withDraft([{ ...s1, id: 'n1' }, { ...s2, id: 'n2' }]), source)).toEqual({ error: expect.stringMatching(/editada depois do vídeo|vídeo vazio/) });
+    // o mesmo corte, mas o vídeo atual já é assim (ajuste antigo feito por script): a transcrição bate
+    const scripted = withDraft([s1, chamada], { transcript: 'Nesta aula, você vai ver. Eu sou a Marina. Agora é com você.' });
+    expect(sceneAdjustJob(body, scripted, source)).not.toHaveProperty('error');
+    // corte guardado pelo ajuste fino: é o estado do vídeo, vale
+    const stored = withDraft([s1, chamada], { adjust: { drop: ['s2'], cut: {} } });
+    expect(sceneAdjustJob(body, stored, source)).not.toHaveProperty('error');
+    // fala do rascunho mudou sem corresponder a corte nenhum: o vídeo continua com a fala original, remontar não muda nada
+    expect(sceneAdjustJob(body, withDraft([{ ...s1, line: 'Outra abertura totalmente nova.' }, s2, chamada]), source)).not.toHaveProperty('error');
+  });
+
+  it('cenas candidatas a remontar: só vídeo dirigido gerado pela plataforma, filtrável por aula', () => {
+    expect(remountCandidates(doc)).toEqual([{ lessonId, nodeId: 'v01', title: expect.any(String), jobId: 'mjb_origem' }]);
+    expect(remountCandidates(doc, lessonId)).toHaveLength(1);
+    expect(remountCandidates(doc, 'outra-aula')).toEqual([]);
   });
 
   it('reação: só com interjeição de abertura e vídeo; nó "decisão~opção"', () => {

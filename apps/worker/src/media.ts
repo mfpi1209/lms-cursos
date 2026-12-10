@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import { getDb, authoring, media, schema, newId } from '@lms/db';
 import { harvestTerminalDirectedJobs, isDirectedJob, reconcileDirectedJob, startDirectedJob } from './compose-scene';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -13,7 +13,7 @@ import { JobNotRunningError, PaidButNotStoredError, patchJobInput, storeCaptions
 import { placeStoredClip, placementFromParams, presentationBackground, type PlacementParams } from './placement';
 import { isBumperJob, processBumperJob, reconcileBumperJob } from './bumper';
 import { isScreenJob, processScreenJob, reconcileScreenJob } from './screen-scene';
-import { isAdjustJob, processAdjustJob, reconcileAdjustJob } from './adjust';
+import { ADJUST_PROVIDER, isAdjustJob, processAdjustJob, reconcileAdjustJob } from './adjust';
 import { finishSingleShotBytes } from './watermark-clip';
 import type { WatermarkSpec } from '@lms/media';
 
@@ -98,17 +98,19 @@ export async function readAsset(storageKey: string): Promise<Uint8Array> {
 const BREAKER_THRESHOLD = 3;
 const BREAKER_WINDOW_MS = 10 * 60 * 1000;
 async function tripBreakerIfNeeded(job: media.MediaJobRow, error: string) {
+  // ajuste e remontagem são locais e grátis: nem contam para o disjuntor nem são pausados por ele
+  if (job.provider === ADJUST_PROVIDER) return;
   const db = getDb();
   const since = new Date(Date.now() - BREAKER_WINDOW_MS);
   const recent = await db
     .select({ id: schema.mediaJobs.id })
     .from(schema.mediaJobs)
-    .where(and(eq(schema.mediaJobs.courseId, job.courseId), eq(schema.mediaJobs.status, 'failed'), eq(schema.mediaJobs.lastError, error), gt(schema.mediaJobs.updatedAt, since)));
+    .where(and(eq(schema.mediaJobs.courseId, job.courseId), eq(schema.mediaJobs.status, 'failed'), eq(schema.mediaJobs.lastError, error), gt(schema.mediaJobs.updatedAt, since), ne(schema.mediaJobs.provider, ADJUST_PROVIDER)));
   if (recent.length < BREAKER_THRESHOLD) return;
   const paused = await db
     .update(schema.mediaJobs)
     .set({ status: 'canceled', phase: 'canceled', finishedAt: new Date(), updatedAt: new Date(), lastError: `pausado automaticamente: ${recent.length} falhas seguidas com "${error.slice(0, 160)}"` })
-    .where(and(eq(schema.mediaJobs.courseId, job.courseId), eq(schema.mediaJobs.status, 'queued')))
+    .where(and(eq(schema.mediaJobs.courseId, job.courseId), eq(schema.mediaJobs.status, 'queued'), ne(schema.mediaJobs.provider, ADJUST_PROVIDER)))
     .returning({ id: schema.mediaJobs.id });
   if (paused.length) console.error(`[media] disjuntor: ${paused.length} job(s) do curso ${job.courseId} pausados após falhas repetidas`);
 }
