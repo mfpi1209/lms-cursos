@@ -1,7 +1,10 @@
 import type { CinematicAction } from '@lms/course-schema';
 import {
   directionNarration,
+  neutralGestureFor,
+  smileOffTone,
   syncNarrationFromShots,
+  type SmileTone,
   type Camera,
   type CAMERA_MOVES,
   type FRAMINGS,
@@ -139,6 +142,23 @@ export function layoutHasSlide(l: Layout): boolean {
 /** Layouts em que a apresentadora NÃO aparece (nenhum clipe pago; só o áudio do trecho). */
 export function layoutHidesPresenter(l: Layout): boolean {
   return l === 'slide' || l === 'card';
+}
+
+/** Planos com a apresentadora à vista cujo gesto sorri numa fala que não pede sorriso (com o tom da fala). */
+export function smileWarnings(d: Pick<SceneDirection, 'shots'> | undefined): Array<{ shotId: string; tone: SmileTone }> {
+  if (!d) return [];
+  return d.shots.flatMap((s) => {
+    if (layoutHidesPresenter(s.layout) || isCinematicShot(s)) return [];
+    const tone = smileOffTone(s);
+    return tone ? [{ shotId: s.id, tone }] : [];
+  });
+}
+
+/** Troca o gesto com sorriso fora de hora por um gesto neutro do vocabulário seguro (só nos planos avisados). */
+export function neutralizeSmiles(d: SceneDirection): SceneDirection {
+  const tones = new Map(smileWarnings(d).map((w) => [w.shotId, w.tone]));
+  if (!tones.size) return d;
+  return { ...d, source: 'author', shots: d.shots.map((s) => (tones.has(s.id) ? { ...s, motionPrompt: neutralGestureFor(tones.get(s.id)!) } : s)) };
 }
 
 export function wordCount(text: string): number {

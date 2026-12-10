@@ -1,14 +1,14 @@
 'use client';
 
 import * as React from 'react';
-import { AlertTriangle, Clapperboard, Film, Plus, Sparkles } from 'lucide-react';
+import { AlertTriangle, Clapperboard, Film, Plus, Smile, Sparkles } from 'lucide-react';
 import { directionNarration, type Presentation, type SceneDirection } from '@lms/course-schema';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/card';
 import { focusAfter } from '@/components/ui/focus-trap';
 import { spokenScript, type SpokenNode } from '@/components/studio/storyboard/narration-fields';
 import type { GraphChange } from '@/components/studio/storyboard/scene-fields';
-import { cinematicCount, directionMatches, directionSeconds, formatSeconds, MAX_SHOTS, newShot, patchDirection, slideCount } from './direction-model';
+import { cinematicCount, directionMatches, directionSeconds, formatSeconds, MAX_SHOTS, neutralizeSmiles, newShot, patchDirection, slideCount, smileWarnings } from './direction-model';
 import { ShotTimeline } from './shot-timeline';
 import { ShotEditor, type DirectionChange } from './shot-editor';
 import { Animatic } from './animatic';
@@ -54,6 +54,8 @@ export function DirectionPanel({ node, presentation, changeGraph, ai }: { node: 
   const script = spokenScript(node).trim();
   const selected = direction?.shots.find((s) => s.id === selectedId);
   const matches = direction ? directionMatches(direction, script) : true;
+  const smiles = smileWarnings(direction);
+  const seriousSmiles = smiles.filter((w) => w.tone === 'serious').length;
 
   const suggest = async () => {
     if (!ai) return;
@@ -95,6 +97,10 @@ export function DirectionPanel({ node, presentation, changeGraph, ai }: { node: 
     // o aviso (e o botão) somem: o foco vai para o título do painel
     focusAfter(() => summaryRef.current, { preventScroll: true });
   };
+  const neutralize = () => {
+    patchDirection(changeGraph, node.id, (d) => (d ? { direction: neutralizeSmiles(d) } : null));
+    focusAfter(() => summaryRef.current, { preventScroll: true });
+  };
   const clear = () => {
     patchDirection(changeGraph, node.id, () => ({ direction: undefined }));
     setSelectedId(null);
@@ -125,6 +131,11 @@ export function DirectionPanel({ node, presentation, changeGraph, ai }: { node: 
         {direction && !matches && (
           <span className="inline-flex items-center gap-1 rounded-full bg-paid-soft px-2 py-0.5 text-xs font-medium text-paid">
             <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Planos diferentes da fala
+          </span>
+        )}
+        {smiles.length > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-paid-soft px-2 py-0.5 text-xs font-medium text-paid" data-testid={`smile-badge-${node.id}`}>
+            <Smile className="h-3 w-3" aria-hidden="true" /> {smiles.length === 1 ? 'Sorriso fora de hora' : `${smiles.length} sorrisos fora de hora`}
           </span>
         )}
         <span aria-hidden="true" className="ml-auto text-fg-faint transition-transform group-open:rotate-90 motion-reduce:transition-none">›</span>
@@ -180,6 +191,20 @@ export function DirectionPanel({ node, presentation, changeGraph, ai }: { node: 
                 <span className="min-w-0 flex-1">As falas dos planos, juntas, não batem com o que o apresentador fala. O vídeo usa as falas dos planos.</span>
                 <Button variant="secondary" size="sm" onClick={reconcile} data-testid="direction-reconcile">
                   Reconciliar com a fala
+                </Button>
+              </div>
+            )}
+
+            {smiles.length > 0 && (
+              <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl bg-paid-soft px-3 py-2 text-xs text-paid" data-testid={`smile-warning-${node.id}`}>
+                <Smile className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 flex-1">
+                  {smiles.length === 1 ? 'Um plano pede sorriso' : `${smiles.length} planos pedem sorriso`} numa fala que não é de boas-vindas nem de elogio
+                  {seriousSmiles ? ` (${seriousSmiles === 1 ? 'um deles fala' : `${seriousSmiles} falam`} de erro, risco ou alerta)` : ''}. O gesto se repete durante o plano e o
+                  sorriso vira sorriso em loop. Troque por uma expressão neutra e atenta. O vídeo pronto só muda quando a cena for gerada de novo.
+                </span>
+                <Button variant="secondary" size="sm" onClick={neutralize} data-testid={`smile-fix-${node.id}`}>
+                  Trocar por gesto neutro
                 </Button>
               </div>
             )}
