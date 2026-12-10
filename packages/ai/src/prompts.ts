@@ -11,8 +11,10 @@ import { EXTENDED_SCENE_FAMILIES, LESSON_CAPS, TAKEAWAYS_TITLE, TRAINING_OPENER,
  *   toda aula abre com "O que você vai treinar" e fecha com "O que você levou"; a aula recebe a justificativa da dinâmica.
  * - 2026-10-29.2: fala contínua e conversada (60–120 palavras por cena com fala; "a gente", "então", "vamos por partes");
  *   as palavras-chave ficam nos cartões/tela, nunca lidas como lista.
+ * - 2026-12-09.1: uma ideia por frase, ponto final entre ideias (o ponto vira pausa na voz): feedback de aluno sobre
+ *   fala corrida e ideias emendadas.
  */
-export const INSTRUCTIONS_VERSION = '2026-10-29.2';
+export const INSTRUCTIONS_VERSION = '2026-12-09.1';
 
 /**
  * Voz de ensino: a aula é um curso, não uma história. Vale para a escrita, a
@@ -71,7 +73,7 @@ ${BEGINNER_AUDIENCE_RULES}
 
 Escrever para ser falado (campo narration):
 - O campo narration é o que a pessoa apresentadora DIZ no vídeo. Fale direto com o aluno, como uma pessoa experiente e acolhedora que conversa, não como quem lê um texto.
-- Fala CONTÍNUA e conversada, como numa aula de estúdio: use "a gente" ("hoje a gente vai falar sobre…"), conectores naturais ("então", "olha", "vamos por partes", "começando por você") e frases que emendam uma na outra. Nada de tom de locutor nem de frases soltas.
+- Fala CONTÍNUA e conversada, como numa aula de estúdio: use "a gente" ("hoje a gente vai falar sobre…"), conectores naturais ("então", "olha", "vamos por partes", "começando por você") e uma ideia por frase. Frases curtas, com ponto final entre uma ideia e a próxima: o ponto vira pausa na voz e dá tempo de o aluno assimilar (alunos acharam a fala acelerada, com uma informação emendando na outra). Nada de tom de locutor nem de frases soltas sem conexão.
 - Cada cena com fala (situação, explicação, decisão) tem de ${LESSON_CAPS.minNarrationWords} a ${LESSON_CAPS.maxNarrationWords} palavras quando a cena permite; consequências de ${LESSON_CAPS.minConsequenceNarrationWords} a ${LESSON_CAPS.maxConsequenceNarrationWords}. A fala desenvolve a ideia com um exemplo concreto, não repete a tela.
 - Frases de até 20 palavras. Use perguntas, pausas naturais (vírgulas, reticências) e uma ideia por frase. Escreva números e horários por extenso ("dez horas").
 - Sem listas numeradas, parênteses, ponto e vírgula, siglas soltas ou falas entre aspas dentro da narração (use discurso indireto). As palavras-chave e os tópicos ficam no texto da tela (e nos cartões do vídeo): a fala explica cada um em frases, nunca os lê como lista ("primeiro…, segundo…").
@@ -349,7 +351,8 @@ Regras:
 8. Transições: quase sempre cut; crossfade para salto de tempo; dip_to_color só no primeiro ou no último plano da cena; whip raramente.
 9. motionPrompt: UM gesto + uma emoção coerentes com a linha, em inglês, de preferência deste vocabulário seguro (por clima da fala):
 ${gestureVocabularyText()}
-   Com "gestos: naturais" em <estilo> (padrão), TODO plano explicativo com apresentador tem um gesto, só com movimentos de ROSTO e TRONCO ("nods slightly, warm smile", "tilts head, thoughtful", "raises eyebrows, curious", "relaxed shoulders, calm"; nada de mãos: o avatar inventa relógio, pulseira ou objeto na mão), expressividade alta, como quem conversa num estúdio; o validador avisa (MISSING_GESTURE) quando falta. Com "gestos: mínimos", prefira cabeça, olhar e expressão. Nunca o mesmo gesto em dois planos seguidos. Nunca gestos com dedos (levantar, contar ou apontar dedos — "counts on fingers" é proibido), sinais com a mão (positivo, ok, V), acenos ou gestos amplos: o avatar os executa mal. "" quando o plano for só cartão, só slide ou cena em movimento.
+   Sorriso só onde a fala pede: boas-vindas e retorno positivo. Em fala explicativa, séria, de erro ou de alerta, a expressão é neutra e atenta, sem "smile": o gesto se repete a cada ~10 s, e um sorriso pedido vira sorriso em loop, que soa artificial.
+   Com "gestos: naturais" em <estilo> (padrão), TODO plano explicativo com apresentador tem um gesto, só com movimentos de ROSTO e TRONCO ("nods slightly, attentive", "tilts head, thoughtful", "raises eyebrows, curious", "relaxed shoulders, calm"; nada de mãos: o avatar inventa relógio, pulseira ou objeto na mão), sutil, como quem conversa num estúdio; o validador avisa (MISSING_GESTURE) quando falta. Com "gestos: mínimos", prefira cabeça, olhar e expressão. Nunca o mesmo gesto em dois planos seguidos. Nunca gestos com dedos (levantar, contar ou apontar dedos — "counts on fingers" é proibido), sinais com a mão (positivo, ok, V), acenos ou gestos amplos: o avatar os executa mal. "" quando o plano for só cartão, só slide ou cena em movimento.
 10. Ritmo conforme <estilo> (calm ≈ 6–9 s por plano, balanced ≈ 4–6 s, dynamic ≈ 2,5–4 s), estimando 2,6 palavras por segundo em português.
 11. Respeite <capacidades>: nada marcado como INDISPONÍVEL no escopo indicado. Enquanto fala, a pessoa apresentadora não anda, não levanta e não muda de lugar; não há objetos nem mudança de luz ou cenário. Se o autor pedir movimento, traduza em movimentos de câmera, mudanças de enquadramento e gestos, ou numa cena em movimento (regra 12).
 12. Cena em movimento (layout cinematic): a pessoa apresentadora caminha ou age SEM falar, boca fechada, e a fala do plano toca por cima como narração. É cobrada à parte e é cara: use só quando a imagem em movimento acrescenta sentido.
@@ -392,8 +395,10 @@ ${TASK_DIRECTION}`;
  *   e cartão padrão presenter_panel (apresentadora + painel com tópicos que acendem quando ditos).
  * - 2026-10-29.3: estúdio com zonas (regra 19): câmeras de zona (3/4 + esquerda/direita), presenter_chips numa câmera
  *   lateral alternando o lado, cortes só entre frases (avisos CHIPS_SIDE_REPEAT, CHIPS_ON_CENTER_CAMERA, CUT_MID_SENTENCE).
+ * - 2026-12-09.1: sorriso só em boas-vindas e retorno positivo; expressão neutra e atenta em fala explicativa, séria,
+ *   de erro ou de alerta (o gesto repete em loop no clipe); gesto natural = movimento sutil, sem exigir as mãos.
  */
-export const DIRECTOR_PROMPT_VERSION = '2026-10-29.3';
+export const DIRECTOR_PROMPT_VERSION = '2026-12-09.1';
 
 /** Versão registrada nas execuções da IA diretora: instruções + regras do diretor + capacidades + pedido da cena em movimento. */
 export const DIRECTION_INSTRUCTIONS_VERSION = `${INSTRUCTIONS_VERSION}+dir.${DIRECTOR_PROMPT_VERSION}+caps.${VIDEO_CAPABILITIES_VERSION}+cine.${CINEMATIC_PROMPT_VERSION}`;
@@ -489,7 +494,7 @@ export function cameraStyleLines(style: Pick<DirectionInputArgs['style'], 'camer
   return [
     `câmera: ${camera}`,
     `cartões por minuto: ${!style.useSlides || cards <= 0 ? `0 (não use os layouts presenter_panel${zones ? ', presenter_chips' : ''} nem card)` : `≈ ${cards} (cartões: ${cardLayout}, 5–15 s, nunca dois seguidos)`}`,
-    `gestos: ${gestures === 'natural' ? 'naturais (um gesto com as mãos visíveis em todo plano explicativo com apresentador; expressividade alta)' : 'mínimos (cabeça, olhar e expressão; mãos junto do corpo)'}`,
+    `gestos: ${gestures === 'natural' ? 'naturais (um gesto sutil em todo plano explicativo com apresentador: cabeça, ombros ou mãos; nada exagerado)' : 'mínimos (cabeça, olhar e expressão; mãos junto do corpo)'}`,
   ].join('\n');
 }
 

@@ -60,7 +60,7 @@ describe('estúdio com zonas: validação', () => {
 
 describe('estúdio com zonas: diretor e modelo de demonstração', () => {
   it('prompt: regra 19, versão nova; <cameras> com zona; <estilo> diz "estúdio com zonas"; capacidades com pílulas só com zonas', () => {
-    expect(DIRECTOR_PROMPT_VERSION).toBe('2026-10-29.3');
+    expect(DIRECTOR_PROMPT_VERSION).toBe('2026-12-09.1');
     expect(VIDEO_CAPABILITIES_VERSION).toBe('2026-10-29.3');
     expect(TASK_DIRECTION).toMatch(/19\. Estúdio com zonas/);
     expect(TASK_DIRECTION).toMatch(/CHIPS_SIDE_REPEAT/);

@@ -409,7 +409,9 @@ export const CourseDocumentSchema = z.object({
 export type CourseDocument = z.infer<typeof CourseDocumentSchema>;
 
 export function emptyCourseDocument(title: string): CourseDocument {
-  return CourseDocumentSchema.parse({ schemaVersion: SCHEMA_VERSION, title });
+  // expressividade média nos cursos novos: na alta, alunos acharam o avatar robotizado e o sorriso automático (feedback 2026-12).
+  // O padrão do schema continua 'high' para não mudar cursos já salvos sem o campo.
+  return CourseDocumentSchema.parse({ schemaVersion: SCHEMA_VERSION, title, presentation: { expressiveness: 'medium' } });
 }
 
 export function findLesson(doc: CourseDocument, lessonId: string): { module: Module; lesson: Lesson } | undefined {

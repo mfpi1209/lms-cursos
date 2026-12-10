@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { CINEMATIC_SAFETY_SUFFIX, MOTION_PROMPT_MAX, MOTION_SAFETY_SUFFIX, motionPromptWithSafety, ElevenLabsAdapter, HEYGEN_ADAPTER_VERSION, HeyGenAdapter, HeyGenError, clampCinematicDuration, isTransparentUnsupportedError, verifyHeyGenWebhookSignature, sceneHashSync, simulatedSilenceWav, sniffMime, mediaConfigFromEnv } from '../src';
+import { CINEMATIC_SAFETY_SUFFIX, HANDS_CLASPED_MOTION, MOTION_PROMPT_MAX, MOTION_SAFETY_SUFFIX, motionPromptForAngle, motionPromptWithSafety, retakeVariation, ElevenLabsAdapter, HEYGEN_ADAPTER_VERSION, HeyGenAdapter, HeyGenError, clampCinematicDuration, isTransparentUnsupportedError, verifyHeyGenWebhookSignature, sceneHashSync, simulatedSilenceWav, sniffMime, mediaConfigFromEnv } from '../src';
 
 type Call = { url: string; init: RequestInit };
 function fakeFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
@@ -235,6 +235,17 @@ describe('pedido de movimento do HeyGen: sufixo de mãos contidas', () => {
     expect(max.length).toBeLessThanOrEqual(MOTION_PROMPT_MAX);
     expect(max.endsWith(MOTION_SAFETY_SUFFIX)).toBe(true);
     expect(MOTION_SAFETY_SUFFIX).toMatch(/no watch.*no bracelet.*no objects in hands/);
+  });
+
+  it('refação com câmera de lado e gesto longo: o gesto encurta, a variação da refação chega inteira', () => {
+    const variation = retakeVariation(1)!;
+    const gesture = motionPromptForAngle('relaxes the shoulders, gentle expression, reassuring, then nods slowly and keeps eye contact', 'three_quarter')!;
+    const out = motionPromptWithSafety(`${gesture}; ${variation}`);
+    expect(out.length).toBeLessThanOrEqual(MOTION_PROMPT_MAX);
+    expect(out).toContain(`; ${variation}, ${MOTION_SAFETY_SUFFIX}`);
+    expect(out.startsWith(HANDS_CLASPED_MOTION)).toBe(true);
+    // duas refações diferentes nunca viram o mesmo pedido
+    expect(motionPromptWithSafety(`${gesture}; ${retakeVariation(2)!}`)).not.toBe(out);
   });
 
   it('o corpo enviado ao HeyGen leva o sufixo; sem gesto, o campo continua ausente', async () => {

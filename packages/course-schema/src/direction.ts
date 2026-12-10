@@ -813,13 +813,14 @@ export type GestureMood = (typeof GESTURE_MOODS)[number];
 /**
  * Vocabulário de gestos seguros (um gesto + uma emoção, em inglês), por clima
  * da fala. Só movimentos de ROSTO e TRONCO (aceno, sobrancelhas, cabeça, ombros): gestos de
- * mão fazem o avatar inventar relógio, pulseira ou objeto na mão. Usado pelos modelos de demonstração, recomendado à IA diretora e
+ * mão fazem o avatar inventar relógio, pulseira ou objeto na mão. O gesto se repete a cada ~10 s, então sorriso só nos climas
+ * de boas-vindas e positivo: um sorriso pedido numa fala explicativa vira sorriso em loop (feedback de alunos, 2026-12). Usado pelos modelos de demonstração, recomendado à IA diretora e
  * oferecido como exemplo no editor.
  */
 export const SAFE_GESTURES: ReadonlyArray<{ id: string; prompt: string; mood: GestureMood }> = [
   { id: 'smile_welcoming', prompt: 'smiles softly, welcoming', mood: 'welcoming' },
   { id: 'nod_warm', prompt: 'nods slowly, warm', mood: 'welcoming' },
-  { id: 'nod_slightly_smile', prompt: 'nods slightly, warm smile', mood: 'explaining' },
+  { id: 'nod_slightly_attentive', prompt: 'nods slightly, attentive', mood: 'explaining' },
   { id: 'relaxed_shoulders_calm', prompt: 'relaxed shoulders, calm', mood: 'explaining' },
   { id: 'tilt_head_thoughtful', prompt: 'tilts head, thoughtful', mood: 'explaining' },
   { id: 'lean_in_curious', prompt: 'leans in slightly, curious', mood: 'question' },
@@ -827,7 +828,7 @@ export const SAFE_GESTURES: ReadonlyArray<{ id: string; prompt: string; mood: Ge
   { id: 'look_lens_serious', prompt: 'looks straight into the lens, serious', mood: 'serious' },
   { id: 'nod_once_firm', prompt: 'nods once firmly, confident', mood: 'serious' },
   { id: 'raise_brows_curious', prompt: 'raises eyebrows, curious', mood: 'question' },
-  { id: 'relaxed_shoulders_reassuring', prompt: 'relaxes the shoulders and smiles, reassuring', mood: 'reassuring' },
+  { id: 'relaxed_shoulders_reassuring', prompt: 'relaxes the shoulders, gentle expression, reassuring', mood: 'reassuring' },
   { id: 'bright_smile_pleased', prompt: 'smiles broadly, pleased', mood: 'positive' },
   { id: 'raise_brows_impressed', prompt: 'raises the eyebrows, impressed', mood: 'positive' },
   { id: 'shake_head_concerned', prompt: 'shakes the head slightly, concerned', mood: 'negative' },
