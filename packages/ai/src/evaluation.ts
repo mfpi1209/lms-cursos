@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { SceneDirection } from '@lms/course-schema';
+import { isSmileGesture, neutralGestureFor, smileOffTone, type SceneDirection } from '@lms/course-schema';
 import { isUnusableOutput, LlmError, type ImageInput, type StructuredResult } from './adapter';
 import type { FakeLlmAdapter } from './fake';
 import { generateWithFallback, type AdapterSet } from './registry';
@@ -8,7 +8,8 @@ import { TEACHING_VOICE_RULES } from './prompts';
 import { splitSentences } from './sentences';
 import type { LessonScript } from './schemas';
 import type { AssistantAction } from './assistant-schema';
-import { presentationHref } from './next-steps';
+import { lessonEditorHref, presentationHref } from './next-steps';
+import { layoutShowsPresenter } from './direction';
 import {
   MAX_QUALITY_FINDINGS, QUALITY_DIMENSION_LABELS, QUALITY_SEVERITIES, QualityScorecardSchema, TEXT_DIMENSIONS, VIDEO_DIMENSIONS, averageScore, sortFindings,
   type QualityDimension, type QualityFinding, type QualityScorecard, type QualityScores, type QualitySeverity,
@@ -21,7 +22,12 @@ import {
  * direção). Em modo de demonstração (AI_PROVIDER=fake) as notas vêm dos
  * validadores determinísticos e de uma análise de quadros simulada.
  */
-export const EVALUATION_INSTRUCTIONS_VERSION = '2026-10-25.1';
+/**
+ * Versões:
+ * - 2026-12-10.1: postura cobra expressão coerente com a fala (sorriso só em boas-vindas e elogio); achado
+ *   determinístico de sorriso fora de hora pelo gesto enviado na gravação (postura até 3 em fala séria).
+ */
+export const EVALUATION_INSTRUCTIONS_VERSION = '2026-12-10.1';
 
 export const EVALUATE_TEXT_TASK = 'evaluate_lesson';
 export const EVALUATE_VIDEO_TASK = 'evaluate_video';
@@ -75,7 +81,7 @@ Regras:
 export const SYSTEM_VIDEO_EVALUATOR = `Você é a revisora de qualidade dos vídeos de uma operação que produz cursos práticos curtos (Brasil). Cada vídeo é uma cena de aula apresentada por uma pessoa apresentadora (avatar gerado por IA, HeyGen) com narração sintetizada; a imagem pode ter planos (enquadramentos), slides ao lado, letreiros e, às vezes, uma cena em movimento (a apresentadora caminha sem falar, com a narração por cima). Você recebe alguns QUADROS do vídeo (não o vídeo inteiro), métricas de áudio calculadas das legendas, a fala e a direção da cena. Escreve em português do Brasil, direto.
 
 Dimensões (nota inteira de 1 a 5; 5 = pronto, 3 = problema claro, 1 = não serve):
-- postura: postura natural; gestos coerentes com a fala; nada de sinais estranhos com as mãos ou dedos (contagens, "ok", apontar), rigidez ou o mesmo gesto repetido em vários quadros.
+- postura: postura natural; gestos e expressão coerentes com a fala; nada de sinais estranhos com as mãos ou dedos (contagens, "ok", apontar), rigidez ou o mesmo gesto repetido em vários quadros. Sorriso só cabe em boas-vindas e retorno positivo: sorriso num quadro cuja fala trata de erro, risco ou alerta é achado (o gesto se repete durante o plano e o sorriso vira sorriso em loop); a correção é trocar o gesto do plano por uma expressão neutra e atenta.
 - aparencia: rosto visível e nítido; enquadramento correto para o plano (wide/medium/close) sem cortar a cabeça; luz adequada; a MESMA pessoa (identidade, roupa, cabelo) em todos os quadros.
 - fundo: fundo limpo, coerente com um curso profissional, sem bagunça; continuidade entre os planos e com a cena em movimento (mesmo lugar), sem saltos.
 - voz: APENAS das métricas: ritmo alvo de ${PACE_TARGET.min} a ${PACE_TARGET.max} palavras por segundo (abaixo de ${PACE_TARGET.hardMin} ou acima de ${PACE_TARGET.hardMax} é grave); silêncios acima de ${MAX_SILENCE_SECONDS} s; legendas cobrindo menos de 90% da fala (áudio cortado); áudio terminando mais de ${AUDIO_TAIL_SECONDS} s antes do vídeo. Não julgue a voz pela imagem.
@@ -87,7 +93,7 @@ export const TASK_EVALUATE_VIDEO = `Tarefa: avaliar o vídeo desta cena e devolv
 Regras:
 1. Uma nota inteira de 1 a 5 por dimensão (postura, aparencia, fundo, voz, realismo_visual).
 2. summary: até duas frases, em pt-BR.
-3. findings: de 0 a 8 achados, graves primeiro, com dimension, severity (alta, média, baixa), frame (número do quadro, 1 em diante, ou null), shot (id do plano, ou null), evidence (o que se vê ou a métrica, até 200 caracteres), problem, fix (correção concreta) e suggestedAction: regenerate_video (artefato, identidade trocada, gesto estranho: gerar o vídeo de novo), redirect_scene (enquadramento, slide, continuidade, gestos repetidos: dirigir a cena de novo), revise_narration (ritmo da fala, frases longas: reescrever a fala), update_style (fundo da apresentação, estilo: ajustar a apresentação do curso), ou none.
+3. findings: de 0 a 8 achados, graves primeiro, com dimension, severity (alta, média, baixa), frame (número do quadro, 1 em diante, ou null), shot (id do plano, ou null), evidence (o que se vê ou a métrica, até 200 caracteres), problem, fix (correção concreta) e suggestedAction: regenerate_video (artefato, identidade trocada, gesto estranho: gerar o vídeo de novo), redirect_scene (enquadramento, slide, continuidade, gestos repetidos, sorriso fora de hora: dirigir a cena de novo), revise_narration (ritmo da fala, frases longas: reescrever a fala), update_style (fundo da apresentação, estilo: ajustar a apresentação do curso), ou none.
 4. Não invente: só o que os quadros e as métricas mostram. Se os quadros não permitem julgar algo, diga isso no resumo e dê nota 4 com um achado "baixa".`;
 
 /* ------------------------------------------------------------------ */
@@ -613,6 +619,11 @@ export interface EvaluateVideoArgs extends EvaluationActionContext {
   voice?: { provider?: string | null; model?: string | null; stability?: number | null } | null;
   presenter?: { pronoun?: string | null; avatarType?: string | null } | null;
   videoSeconds?: number | null;
+  /**
+   * Tomadas enviadas na gravação (do job que gerou o vídeo): fala e gesto de fato pedidos ao avatar. Sem gesto quando o
+   * motor não usa gesto (avatar_iii). Ausente = job não lido; o sorriso é julgado pelo rascunho, sem teto de nota.
+   */
+  renderedUnits?: Array<{ kind: 'clip' | 'audio' | 'cinematic'; shotIds: string[]; script: string; motionPrompt?: string | null }> | null;
 }
 
 export interface VideoEvaluationResult {
@@ -652,6 +663,62 @@ export function buildVideoEvaluateInput(args: EvaluateVideoArgs): string {
   return parts.join('\n\n');
 }
 
+/**
+ * Sorriso fora de hora pelo gesto ENVIADO na gravação (`renderedUnits`, do job que gerou o vídeo): tomada com a
+ * apresentadora cujo gesto sorri numa fala de erro, risco ou alerta = achado médio e postura até 3. A fala é a da
+ * tomada inteira (tomadas que juntam planos usam um gesto só). Explicação comum com sorriso = um achado baixo por
+ * cena, sem teto (a heurística é ampla). Sem o job, usa o gesto do rascunho, sem teto. Quando o rascunho já trocou o
+ * gesto, o achado diz que o vídeo está desatualizado (sem ação: regerar é pago). Ação grátis: abrir a aula.
+ */
+export function smileFindings(args: Pick<EvaluateVideoArgs, 'nodeId' | 'direction' | 'renderedUnits'> & EvaluationActionContext): { findings: QualityFinding[]; cap: number | null } {
+  const fromJob = !!args.renderedUnits;
+  const draftShots = new Map((args.direction?.shots ?? []).map((s) => [s.id, s]));
+  const takes: Array<{ shotIds: string[]; line: string; motionPrompt?: string | null }> = fromJob
+    ? args.renderedUnits!.filter((u) => u.kind === 'clip').map((u) => ({ shotIds: u.shotIds, line: u.script, motionPrompt: u.motionPrompt }))
+    : (args.direction?.shots ?? []).filter((s) => layoutShowsPresenter(s.layout ?? 'presenter')).map((s) => ({ shotIds: [s.id], line: s.line ?? '', motionPrompt: s.motionPrompt }));
+  const open = args.courseId ? { kind: 'open' as const, cost: 'free' as const, label: 'Abrir a aula', description: 'Abre o storyboard da aula: no painel de direção da cena, "Trocar por gesto neutro".', params: { href: lessonEditorHref(args.courseId, args.lessonId) } } : undefined;
+  const findings: QualityFinding[] = [];
+  let cap: number | null = null;
+  let explaining: { shot: string; take: (typeof takes)[number] } | null = null;
+  for (const t of takes) {
+    const tone = smileOffTone(t);
+    if (!tone) continue;
+    const shot = t.shotIds[0];
+    if (tone === 'explaining') {
+      explaining ??= shot ? { shot, take: t } : null;
+      continue;
+    }
+    if (fromJob) cap = 3;
+    if (findings.length >= 3) continue;
+    // o rascunho já trocou o gesto destes planos: o vídeo está desatualizado, não há o que corrigir na direção
+    const fixedInDraft = fromJob && t.shotIds.every((id) => { const d = draftShots.get(id); return !d || !isSmileGesture(d.motionPrompt); });
+    const neutral = neutralGestureFor('serious');
+    const base: QualityFinding = {
+      dimension: 'postura', severity: 'média', scene: args.nodeId, ...(shot ? { shot } : {}),
+      evidence: clip(`${shot ? `plano ${shot}` : 'cena'}: gesto "${stripTags(t.motionPrompt ?? '')}" na fala "${stripTags(t.line).slice(0, 120)}"`, 400),
+      problem: 'Sorriso pedido numa fala de erro, risco ou alerta: soa fora de hora e se repete em loop durante o plano.',
+      fix: fixedInDraft
+        ? 'O rascunho já usa um gesto neutro: o vídeo está desatualizado e só muda quando a cena for gerada de novo.'
+        : `Troque o gesto por "${neutral}" (no storyboard: "Trocar por gesto neutro"). O vídeo só muda quando a cena for gerada de novo.`,
+    };
+    findings.push(open && !fixedInDraft ? { ...base, action: open } : base);
+  }
+  if (explaining && !findings.length) {
+    const t = explaining.take;
+    const base: QualityFinding = {
+      dimension: 'postura', severity: 'baixa', scene: args.nodeId, shot: explaining.shot,
+      evidence: clip(`plano ${explaining.shot}: gesto "${stripTags(t.motionPrompt ?? '')}" na fala "${stripTags(t.line).slice(0, 120)}"`, 400),
+      problem: 'Sorriso pedido numa explicação: o gesto se repete durante o plano e o sorriso pode virar sorriso em loop.',
+      fix: `Prefira uma expressão neutra e atenta ("${neutralGestureFor('explaining')}") nos planos de explicação.`,
+    };
+    findings.push(open ? { ...base, action: open } : base);
+  }
+  return { findings, cap };
+}
+
+/** Achado de postura do modelo que já trata de sorriso (no plano ou na cena). */
+const mentionsSmile = (f: QualityFinding) => f.dimension === 'postura' && /sorri|smil/i.test(`${f.problem} ${f.evidence}`);
+
 /** Análise de quadros simulada (demonstração): notas 4 e um achado explicando; voz pelas métricas. */
 export function demoVideoEvaluation(args: EvaluateVideoArgs): Omit<VideoEvaluationResult, 'meta'> {
   const voice = voiceFromMetrics(args.metrics, args.nodeId);
@@ -659,9 +726,11 @@ export function demoVideoEvaluation(args: EvaluateVideoArgs): Omit<VideoEvaluati
     const action = videoFindingAction(f.problem.includes('Pausa') ? 'redirect_scene' : f.problem.includes('Ritmo') || f.problem.includes('Fala') ? 'revise_narration' : 'regenerate_video', f, args);
     return action ? { ...f, action } : f;
   });
+  const smile = smileFindings(args);
+  findings.push(...smile.findings);
   findings.push({ dimension: 'realismo_visual', severity: 'baixa', scene: args.nodeId, evidence: args.frames.length ? `${args.frames.length} quadros extraídos (${args.frames.map((f) => `${Math.round(f.position * 100)}%`).join(', ')})` : 'nenhum quadro extraído', problem: 'Demonstração: os quadros não foram analisados por um modelo de visão.', fix: 'Configure um provedor de IA com visão (OpenAI ou Anthropic) para avaliar postura, aparência, fundo e realismo visual.' });
   const summary = `[demonstração] Quadros não analisados (notas 4 por padrão). Voz: ${voice.lines.join('; ')}.`;
-  return { nodeId: args.nodeId, scores: { postura: 4, aparencia: 4, fundo: 4, voz: voice.score ?? 4, realismo_visual: 4 }, summary: clip(summary, 900), findings: sortFindings(findings).slice(0, 8), frames: args.frames.length };
+  return { nodeId: args.nodeId, scores: { postura: Math.min(4, smile.cap ?? 4), aparencia: 4, fundo: 4, voz: voice.score ?? 4, realismo_visual: 4 }, summary: clip(summary, 900), findings: sortFindings(findings).slice(0, 8), frames: args.frames.length };
 }
 
 /**
@@ -697,7 +766,11 @@ export async function evaluateVideo(set: AdapterSet, args: EvaluateVideoArgs, op
     const action = videoFindingAction(f.problem.includes('Pausa') ? 'redirect_scene' : f.problem.includes('Ritmo') || f.problem.includes('Fala') ? 'revise_narration' : 'regenerate_video', f, args);
     findings.push(action ? { ...f, action } : f);
   }
+  // sorriso fora de hora pelo gesto pedido: entra quando o modelo não apontou postura naquele plano
+  const smile = smileFindings(args);
+  for (const f of smile.findings) if (!findings.some((x) => mentionsSmile(x) && (!x.shot || x.shot === f.shot))) findings.push(f);
   const scores = { ...r.output.scores, voz: voice.score === null ? r.output.scores.voz : Math.min(r.output.scores.voz, voice.score) };
+  if (smile.cap !== null) scores.postura = Math.min(scores.postura, smile.cap);
   return { nodeId: args.nodeId, scores, summary: clip(r.output.summary.trim(), 900), findings: sortFindings(findings).slice(0, 8), frames: args.frames.length, meta: metaOf(r, false, set) };
 }
 

@@ -60,9 +60,9 @@ O formato funciona (vídeos curtos, 3 tópicos que acendem, enquadramento, pergu
 
 | # | O que | Quem | Critério de pronto | Custo |
 |---|---|---|---|---|
-| M7 | **Avaliador cobra expressão coerente:** novo item em "postura": sorriso em fala séria, de erro ou de alerta é achado, com ação `redirect_scene` | Sonnet implementa · Opus revisa | Teste com quadros de exemplo; prompt com nova `instructionsVersion` | Zero |
+| M7 | **Avaliador cobra expressão coerente (feito, aguardando aprovação):** postura cobra sorriso só em boas-vindas e elogio (`EVALUATION_INSTRUCTIONS_VERSION 2026-12-10.1`); achado determinístico pelo gesto ENVIADO na gravação (tomadas do job; avatar_iii sem gesto): fala séria = média e postura até 3; explicação = um achado baixo por cena, sem teto; sem o job, julga pelo rascunho sem teto; rascunho já corrigido = "vídeo desatualizado" sem ação; ação grátis "Abrir a aula" | Opus · Fable (aprovado com ajustes, aplicados) | Testes de tomada fundida, avatar_iii, rascunho corrigido, dedupe e limite |
 | M8 | **Recalibrar o alvo de ritmo:** medir palavras/s dos vídeos já gerados (legendas) e propor um novo alvo (hipótese: 2,0 a 2,6) | Haiku mede · Opus propõe · Fable revisa | Distribuição por curso; alvo novo justificado com os números | Zero (legendas locais) |
-| M9 | **Validador de direção:** aviso `SMILE_OUT_OF_CONTEXT` quando o gesto tem sorriso e a cena é consequência negativa, alerta ou fala séria | Sonnet · Opus | Teste; aviso aparece no storyboard | Zero |
+| M9 | **Validador de direção:** aviso `SMILE_OUT_OF_CONTEXT` na IA diretora quando o gesto tem sorriso numa fala séria, e troca automática pelo gesto neutro (`neutralizeSmiles`) na proposta; o aviso no storyboard já está feito (E4). O revisor notou que "dirigir de novo" hoje depende só do prompt para não sorrir | Sonnet · Opus | Teste; proposta da diretora sem sorriso em fala séria |
 | M10 | **Pausa dentro do plano:** verificar na documentação da ElevenLabs se o modelo de voz em uso aceita marcação de pausa ou velocidade; hoje o `eleven_v4` só recebe estabilidade e similaridade | Sonnet pesquisa · Opus decide | Resposta documentada com fonte | Zero |
 | M11 | **Piloto de motor e gesto:** comparar, numa cena curta, expressividade baixa × média e gestos "mínimos" × "naturais" | Opus monta · Marcelo aprova o gasto · aluno(s) avaliam | 4 versões da mesma cena, vistas lado a lado | **Pago** (poucas cenas; orçamento antes) |
 | M13 | **Expressividade nos cursos importados:** o importador ainda cria com "alta". Mudar exige preservar a expressividade do rascunho ao reimportar, senão um curso existente troca de alta para média e todos os vídeos dele ficam desatualizados (pago) | Opus · Fable | Teste: reimportar curso existente não muda a impressão da apresentação | Zero |
@@ -78,7 +78,7 @@ O formato funciona (vídeos curtos, 3 tópicos que acendem, enquadramento, pergu
 | E2 | **"Ritmo da fala" por curso** (calmo / normal), que ajusta pausas e estabilidade da voz | Opus desenha · Fable revisa (muda hash e custo) · Sonnet implementa | Decisão sobre o hash: trocar o ritmo não pode marcar o curso inteiro para refazer sem aviso |
 | E3 | **Remontar sem custo (feito, PR #13):** cartão no painel do curso e botão no ajuste fino da cena. Cada cena vira um pedido de ajuste `remount` (montagem local, custo 0); a direção do rascunho e a marca de desatualizado não mudam; cena editada depois do vídeo fica de fora (regra `remountProblem`); o disjuntor de falhas não conta nem pausa remontagens | Opus · Fable (aprovado com ajustes, aplicados) | Testes de cena editada, corte guardado e transcrição; custo 0 conferido pelo revisor |
 | E3b | **Folga da remontagem em lote:** a remontagem divide as vagas da fila com a produção paga (3 por curso, 5 no total), e o pedido parado há 10 min volta para a fila sem renovar durante a montagem. Dar vaga própria ao ajuste e renovar o pedido durante a montagem; marcar a versão do motor em `media.adjust` para não remontar o que já está em dia | Opus · Fable | Curso grande remontado sem segurar a produção paga nem montar duas vezes |
-| E4 | **Aviso no storyboard (feito, aguardando aprovação):** selo "sorriso fora de hora" no painel de direção da cena, aviso com "Trocar por gesto neutro" e sugestão no campo de gesto do plano. Regra `smileOffTone` no schema: sorriso em fala de erro, risco ou alerta = aviso forte; em explicação comum = aviso leve; boas-vindas e elogio = sem aviso. Só planos com a apresentadora à vista. Cobre a parte do estúdio de M9; o aviso na IA diretora (`SMILE_OUT_OF_CONTEXT`) segue em M9 | Opus | Testes da regra (schema) e do aviso/troca (estúdio) |
+| E4 | **Aviso no storyboard (feito, PR #14):** selo "sorriso fora de hora" no painel de direção da cena, aviso com "Trocar por gesto neutro" e sugestão no campo de gesto do plano. Regra `smileOffTone` no schema: sorriso em fala de erro, risco ou alerta = aviso forte; em explicação comum = aviso leve; boas-vindas e elogio = sem aviso. Só planos com a apresentadora à vista. Cobre a parte do estúdio de M9; o aviso na IA diretora (`SMILE_OUT_OF_CONTEXT`) segue em M9 | Opus | Testes da regra (schema) e do aviso/troca (estúdio) |
 | E5 | **Ritmo na prévia:** mostrar palavras/s de cada vídeo e sinalizar o que passa do alvo (usa M8) | Sonnet · Opus | Indicador por cena na prévia e na lista de verificação de publicação |
 
 ---
@@ -145,5 +145,13 @@ Aprovação do dono: pendente para PR / main / deploy
 Lote E4 · Autor: Opus · Revisor: não exigido (tela do estúdio; não toca custo, hash nem mídia; a troca de gesto
   usa a mesma gravação de edição manual, que marca o vídeo desatualizado)
 Verificação: course-schema 446 · ai 210 · web 648 testes; typecheck limpo; tela não vista no navegador
+Aprovação do dono: pendente para PR / main / deploy
+```
+
+```
+Lote M7 · Autor: Opus · Revisor: Fable (APROVA COM AJUSTES, 2026-12-10; grave: nota medida pelo rascunho, não pelo
+  vídeo; corrigido com as tomadas do job. Médio: dedupe só com achado que fala de sorriso; 'explaining' sem teto e
+  um achado por cena; ação grátis em vez de redirigir. Pendente: validador da diretora em M9)
+Verificação: ai 218 · worker 172 · web 648 testes; typecheck limpo
 Aprovação do dono: pendente para PR / main / deploy
 ```

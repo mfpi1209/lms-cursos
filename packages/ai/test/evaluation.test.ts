@@ -217,6 +217,85 @@ describe('avaliador de vídeo', () => {
     expect(r.findings.filter((f) => f.dimension === 'voz').length).toBeGreaterThanOrEqual(2);
   });
 
+  describe('sorriso fora de hora', () => {
+    const shots = [
+      { id: 's1', line: 'Olá, seja bem-vinda!', framing: 'medium', layout: 'presenter', motionPrompt: 'smiles softly, welcoming' },
+      { id: 's2', line: 'O erro mais comum é prometer prazo sem consultar o estoque.', framing: 'close', layout: 'presenter', motionPrompt: 'smiles broadly, pleased' },
+      { id: 's3', line: 'A proposta tem três partes.', framing: 'medium', layout: 'presenter_panel', motionPrompt: 'smiles softly, welcoming' },
+      { id: 's4', line: 'Cuidado com o desconto.', framing: 'medium', layout: 'card', motionPrompt: 'smiles softly, welcoming' },
+      { id: 's5', line: 'Cuidado: o cliente percebe.', framing: 'medium', layout: 'cinematic', motionPrompt: 'smiles softly, welcoming' },
+    ];
+    const units = (over: Partial<Record<string, string | null>> = {}) => shots.map((s) => ({
+      kind: s.layout === 'card' ? 'audio' as const : s.layout === 'cinematic' ? 'cinematic' as const : 'clip' as const,
+      shotIds: [s.id], script: s.line, motionPrompt: s.id in over ? over[s.id] : s.motionPrompt,
+    }));
+    const args = (extra: object = {}) => ({ ...videoArgs, direction: { shots } as never, renderedUnits: units(), ...extra });
+
+    it('pelo gesto gravado: fala séria = achado médio, postura até 3, ação grátis de abrir a aula', () => {
+      const d = demoVideoEvaluation(args());
+      const p = d.findings.filter((f) => f.dimension === 'postura');
+      expect(p.map((f) => [f.shot, f.severity])).toEqual([['s2', 'média']]);
+      expect(p[0]!.fix).toMatch(/looks straight into the lens, serious/);
+      expect(p[0]!.action).toMatchObject({ kind: 'open', cost: 'free', params: { href: '/estudio/cursos/crs_1/aulas/aula_1' } });
+      expect(d.scores.postura).toBe(3);
+    });
+
+    it('explicação com sorriso sozinha: um achado baixo por cena, sem teto', () => {
+      const d = demoVideoEvaluation(args({ renderedUnits: units({ s2: 'nods slightly, attentive' }) }));
+      expect(d.findings.filter((f) => f.dimension === 'postura').map((f) => [f.shot, f.severity])).toEqual([['s3', 'baixa']]);
+      expect(d.scores.postura).toBe(4);
+    });
+
+    it('tomada que junta planos: a fala inteira conta (saudação + alerta com um sorriso só)', () => {
+      const merged = [{ kind: 'clip' as const, shotIds: ['s1', 's2'], script: `${shots[0]!.line} ${shots[1]!.line}`, motionPrompt: 'smiles softly, welcoming' }];
+      const d = demoVideoEvaluation(args({ renderedUnits: merged }));
+      expect(d.findings.filter((f) => f.dimension === 'postura').map((f) => f.shot)).toEqual(['s1']);
+      expect(d.scores.postura).toBe(3);
+    });
+
+    it('vídeo gravado sem gesto (avatar_iii) ou sem sorriso: nada, mesmo que o rascunho peça sorriso', () => {
+      const d = demoVideoEvaluation(args({ renderedUnits: units({ s1: null, s2: null, s3: null }) }));
+      expect(d.findings.some((f) => f.dimension === 'postura')).toBe(false);
+      expect(d.scores.postura).toBe(4);
+    });
+
+    it('rascunho já trocou o gesto: vídeo desatualizado, sem ação, teto mantido', () => {
+      const fixed = shots.map((s) => (s.id === 's2' ? { ...s, motionPrompt: 'looks straight into the lens, serious' } : s));
+      const d = demoVideoEvaluation(args({ direction: { shots: fixed } }));
+      const f = d.findings.find((x) => x.dimension === 'postura')!;
+      expect(f.fix).toMatch(/desatualizado/);
+      expect(f.action).toBeUndefined();
+      expect(d.scores.postura).toBe(3);
+    });
+
+    it('sem o job: julga pelo rascunho, sem teto; limite de 3 achados', () => {
+      const many = Array.from({ length: 5 }, (_, k) => ({ id: `e${k}`, line: `Erro número ${k} na proposta.`, framing: 'medium', layout: 'presenter', motionPrompt: 'smiles, warm' }));
+      const d = demoVideoEvaluation({ ...videoArgs, direction: { shots: many } as never });
+      expect(d.findings.filter((f) => f.dimension === 'postura')).toHaveLength(3);
+      expect(d.scores.postura).toBe(4);
+      expect(demoVideoEvaluation({ ...videoArgs, direction: null }).findings.some((f) => f.dimension === 'postura')).toBe(false);
+    });
+
+    it('com o modelo: dedupe só com achado que fala de sorriso; nota do modelo abaixo do teto não sobe', async () => {
+      const run = (findings: VideoEvaluationProposal['findings'], postura = 5) =>
+        evaluateVideo({ primary: new FakeLlmAdapter({ [EVALUATE_VIDEO_TASK]: { scores: { postura, aparencia: 5, fundo: 5, voz: 5, realismo_visual: 5 }, summary: 'Ok.', findings } satisfies VideoEvaluationProposal }) }, args());
+      // achado do modelo sobre sorriso, sem plano: não duplica
+      let r = await run([{ dimension: 'postura', severity: 'média', frame: null, shot: null, evidence: 'sorriso constante', problem: 'Sorriso fora de hora.', fix: 'Expressão neutra.', suggestedAction: 'redirect_scene' }]);
+      expect(r.findings.filter((f) => f.dimension === 'postura')).toHaveLength(1);
+      expect(r.scores.postura).toBe(3);
+      // achado do modelo sobre as mãos no mesmo plano: o de sorriso entra também
+      r = await run([{ dimension: 'postura', severity: 'baixa', frame: null, shot: 's2', evidence: 'mãos rígidas', problem: 'Mãos paradas demais.', fix: 'Relaxar.', suggestedAction: 'none' }]);
+      expect(r.findings.filter((f) => f.dimension === 'postura').map((f) => f.problem)).toEqual(expect.arrayContaining([expect.stringMatching(/Sorriso pedido/), 'Mãos paradas demais.']));
+      r = await run([], 2);
+      expect(r.scores.postura).toBe(2);
+      expect(SYSTEM_VIDEO_EVALUATOR).toMatch(/Sorriso só cabe em boas-vindas/);
+    });
+
+    it('sem sorriso pedido: nada muda', () => {
+      expect(demoVideoEvaluation(videoArgs).findings.some((f) => f.dimension === 'postura')).toBe(false);
+    });
+  });
+
   it('provedor sem visão recebe erro claro', async () => {
     const noVision = new FakeLlmAdapter({ [EVALUATE_VIDEO_TASK]: {} });
     (noVision as { capabilities: { vision?: boolean } }).capabilities = { ...noVision.capabilities, vision: false };
