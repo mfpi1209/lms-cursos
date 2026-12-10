@@ -9,6 +9,8 @@ import {
   demoCinematicLines,
   directScenes,
   directionGestureWarnings,
+  neutralizeDirectionSmiles,
+  SMILE_OUT_OF_CONTEXT,
   directionPlacementWarnings,
   directionProposalToSceneDirection,
   enforceCinematicLessonCap,
@@ -480,5 +482,50 @@ describe('posição por câmera na direção', () => {
     expect(input).toMatch(/posicao tela cheia/);
     const out = templateDirection({ task: 'scene_direction', instructionsVersion: 'x', system: '', input, schema: undefined as never });
     for (const s of out.scenes[0]!.shots) expect([s.framing, s.cameraMove]).toEqual(['medium', 'static']);
+  });
+});
+
+describe('sorriso fora de hora na proposta da diretora (SMILE_OUT_OF_CONTEXT)', () => {
+  const dir = (shots: Array<Partial<DirectionShotProposal>>) => directionProposalToSceneDirection({ nodeId: 'x', intent: '', shots: shots.map((o, i) => shot({ id: `s${i + 1}`, ...o })) });
+
+  it('troca o sorriso em fala séria e em explicação; mantém boas-vindas, planos sem apresentadora e gestos sem sorriso', () => {
+    const d = dir([
+      { line: 'Cuidado com este erro comum no contrato.', motionPrompt: 'smiles warmly' },
+      { line: 'O prazo de entrega é de cinco dias.', motionPrompt: 'small smile, nods' },
+      { line: 'Bem-vindo de volta ao curso.', motionPrompt: 'smiles warmly' },
+      { line: 'Evite assinar sem ler o documento.', layout: 'slide', motionPrompt: 'smiles', slide: { title: 'Atenção', bullets: ['Leia antes'], highlight: null, style: 'clean', variant: null } },
+      { line: 'Nunca envie a senha por mensagem.', motionPrompt: 'looks straight into the lens' },
+    ]);
+    const r = neutralizeDirectionSmiles(d);
+    expect(r.direction.shots.map((s) => s.motionPrompt)).toEqual(['looks straight into the lens, serious', 'nods slightly, attentive', 'smiles warmly', 'smiles', 'looks straight into the lens']);
+    expect(r.warnings.map((w) => w.shotId)).toEqual(['s1', 's2']);
+    expect(r.warnings[0]!.message).toMatch(new RegExp(`^${SMILE_OUT_OF_CONTEXT}: plano "s1" sorria numa fala séria`));
+    expect(r.warnings[1]!.message).toMatch(/fala de explicação/);
+    // a direção original não é alterada; sem nada a trocar, devolve a mesma
+    expect(d.shots[0]!.motionPrompt).toBe('smiles warmly');
+    const ok = dir([{ line: 'Bem-vindo ao curso.', motionPrompt: 'smiles warmly' }]);
+    expect(neutralizeDirectionSmiles(ok)).toEqual({ direction: ok, warnings: [] });
+    expect(neutralizeDirectionSmiles(ok).direction).toBe(ok);
+  });
+
+  it('dois planos seguidos trocados não ficam com o mesmo gesto (nem igual ao vizinho)', () => {
+    const r = neutralizeDirectionSmiles(dir([
+      { line: 'Cuidado com este erro comum no contrato.', motionPrompt: 'smiles warmly' },
+      { line: 'Evite assinar sem ler o documento todo.', motionPrompt: 'small smile' },
+      { line: 'O prazo de entrega é de cinco dias.', motionPrompt: 'grins' },
+      { line: 'Ele vale para todos os pedidos.', motionPrompt: 'nods slightly, attentive' },
+    ]));
+    expect(r.direction.shots.map((s) => s.motionPrompt)).toEqual(['looks straight into the lens, serious', 'nods once firmly, confident', 'tilts head, thoughtful', 'nods slightly, attentive']);
+  });
+
+  it('directScenes guarda a direção já sem o sorriso fora de hora e registra o aviso', async () => {
+    const target: DirectionTarget = { nodeId: 'alerta', type: 'content', title: 'Alerta', narration: 'Cuidado com este erro comum no contrato. Bem-vindo de volta ao curso.', screenText: '', hasNarration: true };
+    const fake = new FakeLlmAdapter({
+      scene_direction: { scenes: [{ nodeId: 'alerta', intent: 'Alertar.', shots: [shot({ id: 's1', line: 'Cuidado com este erro comum no contrato.', cameraId: 'frente', motionPrompt: 'smiles warmly' }), shot({ id: 's2', line: 'Bem-vindo de volta ao curso.', cameraId: 'frente', motionPrompt: 'smiles softly, welcoming' })] }] },
+    });
+    const r = await directScenes({ primary: fake }, { ...args, scenes: [target] });
+    expect(r.errors).toEqual([]);
+    expect(r.scenes[0]!.direction.shots.map((s) => s.motionPrompt)).toEqual(['looks straight into the lens, serious', 'smiles softly, welcoming']);
+    expect(r.warnings).toEqual([{ nodeId: 'alerta', shotId: 's1', message: expect.stringMatching(/^SMILE_OUT_OF_CONTEXT: plano "s1"/) }]);
   });
 });

@@ -158,7 +158,12 @@ export function smileWarnings(d: Pick<SceneDirection, 'shots'> | undefined): Arr
 export function neutralizeSmiles(d: SceneDirection): SceneDirection {
   const tones = new Map(smileWarnings(d).map((w) => [w.shotId, w.tone]));
   if (!tones.size) return d;
-  return { ...d, source: 'author', shots: d.shots.map((s) => (tones.has(s.id) ? { ...s, motionPrompt: neutralGestureFor(tones.get(s.id)!) } : s)) };
+  const shots = [...d.shots];
+  shots.forEach((s, i) => {
+    const tone = tones.get(s.id);
+    if (tone) shots[i] = { ...s, motionPrompt: neutralGestureFor(tone, [shots[i - 1]?.motionPrompt, shots[i + 1]?.motionPrompt]) };
+  });
+  return { ...d, source: 'author', shots };
 }
 
 export function wordCount(text: string): number {

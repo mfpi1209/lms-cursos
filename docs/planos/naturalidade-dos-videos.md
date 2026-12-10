@@ -62,7 +62,7 @@ O formato funciona (vídeos curtos, 3 tópicos que acendem, enquadramento, pergu
 |---|---|---|---|---|
 | M7 | **Avaliador cobra expressão coerente (feito, aguardando aprovação):** postura cobra sorriso só em boas-vindas e elogio (`EVALUATION_INSTRUCTIONS_VERSION 2026-12-10.1`); achado determinístico pelo gesto ENVIADO na gravação (tomadas do job; avatar_iii sem gesto): fala séria = média e postura até 3; explicação = um achado baixo por cena, sem teto; sem o job, julga pelo rascunho sem teto; rascunho já corrigido = "vídeo desatualizado" sem ação; ação grátis "Abrir a aula" | Opus · Fable (aprovado com ajustes, aplicados) | Testes de tomada fundida, avatar_iii, rascunho corrigido, dedupe e limite |
 | M8 | **Recalibrar o alvo de ritmo:** medir palavras/s dos vídeos já gerados (legendas) e propor um novo alvo (hipótese: 2,0 a 2,6) | Haiku mede · Opus propõe · Fable revisa | Distribuição por curso; alvo novo justificado com os números | Zero (legendas locais) |
-| M9 | **Validador de direção:** aviso `SMILE_OUT_OF_CONTEXT` na IA diretora quando o gesto tem sorriso numa fala séria, e troca automática pelo gesto neutro (`neutralizeSmiles`) na proposta; o aviso no storyboard já está feito (E4). O revisor notou que "dirigir de novo" hoje depende só do prompt para não sorrir | Sonnet · Opus | Teste; proposta da diretora sem sorriso em fala séria |
+| M9 | **Validador de direção (feito):** aviso `SMILE_OUT_OF_CONTEXT` na IA diretora quando o gesto tem sorriso numa fala séria, e troca automática pelo gesto neutro (`neutralizeSmiles`) na proposta; o aviso no storyboard já está feito (E4). Feito: `neutralizeDirectionSmiles` troca o gesto e avisa antes de salvar a proposta; dois planos seguidos trocados recebem gestos neutros diferentes (`neutralGestureFor` com os vizinhos, também na troca do estúdio) | Sonnet · Opus | Teste; proposta da diretora sem sorriso em fala séria |
 | M10 | **Pausa dentro do plano:** verificar na documentação da ElevenLabs se o modelo de voz em uso aceita marcação de pausa ou velocidade; hoje o `eleven_v4` só recebe estabilidade e similaridade | Sonnet pesquisa · Opus decide | Resposta documentada com fonte | Zero |
 | M11 | **Piloto de motor e gesto:** comparar, numa cena curta, expressividade baixa × média e gestos "mínimos" × "naturais" | Opus monta · Marcelo aprova o gasto · aluno(s) avaliam | 4 versões da mesma cena, vistas lado a lado | **Pago** (poucas cenas; orçamento antes) |
 | M13 | **Expressividade nos cursos importados:** o importador ainda cria com "alta". Mudar exige preservar a expressividade do rascunho ao reimportar, senão um curso existente troca de alta para média e todos os vídeos dele ficam desatualizados (pago) | Opus · Fable | Teste: reimportar curso existente não muda a impressão da apresentação | Zero |
@@ -153,5 +153,12 @@ Lote M7 · Autor: Opus · Revisor: Fable (APROVA COM AJUSTES, 2026-12-10; grave:
   vídeo; corrigido com as tomadas do job. Médio: dedupe só com achado que fala de sorriso; 'explaining' sem teto e
   um achado por cena; ação grátis em vez de redirigir. Pendente: validador da diretora em M9)
 Verificação: ai 218 · worker 172 · web 648 testes; typecheck limpo
+Aprovação do dono: pendente para PR / main / deploy
+```
+
+```
+Lote M9 · Autor: Opus · Revisor: não exigido (pós-processamento da proposta da diretora; não toca custo, hash,
+  "desatualizado" nem o prompt; o gesto padrão sugerido não mudou, então avaliações e avisos existentes seguem iguais)
+Verificação: course-schema 446 · ai 221 · web 649 · worker 172 testes; typecheck limpo
 Aprovação do dono: pendente para PR / main / deploy
 ```

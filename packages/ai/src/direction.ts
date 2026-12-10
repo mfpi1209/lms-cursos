@@ -1,4 +1,4 @@
-import { CARD_LIMITS, CHIPS_LIMITS, chipLabel, clampFullFrameShots, gestureKey, isCardLayout, isHandSignGesture, nextChipsCamera, resolveCameraPlacement, richTextToPlain, sameWords, spokenWords, stripBold, type AnyNode, type Camera, type CameraZone, type LessonGraph, type ResolvedPlacement, type SceneDirection, type ZoneCameraSet } from '@lms/course-schema';
+import { CARD_LIMITS, CHIPS_LIMITS, chipLabel, clampFullFrameShots, gestureKey, isCardLayout, isHandSignGesture, neutralGestureFor, nextChipsCamera, resolveCameraPlacement, richTextToPlain, sameWords, smileOffTone, spokenWords, stripBold, type AnyNode, type Camera, type CameraZone, type LessonGraph, type ResolvedPlacement, type SceneDirection, type ZoneCameraSet } from '@lms/course-schema';
 
 export { sameWords, spokenWords };
 import { CARD_MAX_WORDS, CARD_MIN_WORDS, CINEMATIC_MAX_WORDS, CINEMATIC_MIN_WORDS, MAX_CINEMATIC_PER_SCENE, MAX_SHOT_WORDS, MAX_WIDE_SHOTS_PER_SCENE, MIN_SHOT_WORDS } from './capabilities';
@@ -187,6 +187,8 @@ export const CHIPS_SIDE_REPEAT = 'CHIPS_SIDE_REPEAT';
 export const CHIPS_ON_CENTER_CAMERA = 'CHIPS_ON_CENTER_CAMERA';
 /** Estúdio com zonas: troca de câmera no meio de uma frase (o corte só acontece entre frases). */
 export const CUT_MID_SENTENCE = 'CUT_MID_SENTENCE';
+/** Gesto com sorriso numa fala que não pede sorriso (erro, risco, alerta ou explicação comum); trocado pelo gesto neutro. */
+export const SMILE_OUT_OF_CONTEXT = 'SMILE_OUT_OF_CONTEXT';
 
 type CameraLike = Pick<Camera, 'id'> & Partial<Pick<Camera, 'placement' | 'scale' | 'nativeFraming' | 'zone'>>;
 type PlacementLike = { presenterPlacement?: string | null; presenterScale?: number | null };
@@ -432,6 +434,28 @@ export function directionGestureWarnings(shots: ReadonlyArray<{ id: string; layo
   return shots
     .filter((s) => layoutShowsPresenter(s.layout) && !(s.motionPrompt ?? '').trim())
     .map((s) => ({ shotId: s.id, message: `${MISSING_GESTURE}: plano "${s.id}" com apresentador sem gesto; acrescente um gesto natural (ex.: "nods slightly, attentive")` }));
+}
+
+/**
+ * Sorriso fora de hora na proposta da diretora: planos com a apresentadora à vista
+ * cujo gesto sorri numa fala que não é de boas-vindas nem de retorno positivo
+ * (regra `smileOffTone` do schema, a mesma do aviso no estúdio e do avaliador)
+ * têm o gesto TROCADO pelo neutro (`neutralGestureFor`) e geram um aviso
+ * SMILE_OUT_OF_CONTEXT. A direção segue válida; devolve a direção corrigida.
+ */
+export function neutralizeDirectionSmiles(direction: SceneDirection): { direction: SceneDirection; warnings: Array<{ shotId: string; message: string }> } {
+  const warnings: Array<{ shotId: string; message: string }> = [];
+  const shots = [...direction.shots];
+  shots.forEach((s, i) => {
+    if (!layoutShowsPresenter(s.layout)) return;
+    const tone = smileOffTone(s);
+    if (!tone) return;
+    // o anterior já está final; o seguinte, se também for trocado, desvia deste na vez dele
+    const motionPrompt = neutralGestureFor(tone, [shots[i - 1]?.motionPrompt, shots[i + 1]?.motionPrompt]);
+    warnings.push({ shotId: s.id, message: `${SMILE_OUT_OF_CONTEXT}: plano "${s.id}" sorria numa fala ${tone === 'serious' ? 'séria (erro, risco ou alerta)' : 'de explicação'} ("${s.motionPrompt}"); trocado pelo gesto neutro "${motionPrompt}"` });
+    shots[i] = { ...s, motionPrompt };
+  });
+  return warnings.length ? { direction: { ...direction, shots }, warnings } : { direction, warnings };
 }
 
 /**
